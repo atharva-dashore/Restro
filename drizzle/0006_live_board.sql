@@ -1,0 +1,2 @@
+CREATE INDEX "guest_sessions_open_idx" ON "guest_sessions" USING btree ("restaurant_id","started_at" DESC NULLS LAST) WHERE ended_at is null;--> statement-breakpoint
+CREATE INDEX "orders_table_idx" ON "orders" USING btree ("table_id");

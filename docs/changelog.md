@@ -1,0 +1,168 @@
+# Changelog
+
+Newest first. Each entry: what changed and why.
+
+## 2026-12-16 — First upload to GitHub
+### Changed
+- The project is in git as "MVP". AI tool files and local notes are ignored and stay on the owner's computer.
+
+## 2026-12-16 — Back to the original Spot-ink design
+### Changed
+- **Every screen is back to the design at the end of phase 6**, at the owner's request (ADR-021). Staff have one "Live orders" page again: waiter calls, three columns (New, In the kitchen, Ready) and open tables.
+- **Orders take three taps**: Accept, Mark ready, Mark served. Closing the table serves the rest.
+- Guests see "Ready" as a step in their order status again.
+### Kept
+- Live updates, one-tap waiter calls, one rating after the table closes, the instant goodbye screen, and no Past orders page.
+### Removed
+- The Floor and Kitchen pages, dark mode, the phone tab bar, and the Apple-like look tried earlier the same day.
+### Fixed
+- Dropdowns had no arrow. The last menu category is now marked at the end of the menu. The delete button on menu categories was invisible.
+### Checked
+- 74 tests and a production build. In a headless browser with 40 tables: a guest visit from name to goodbye, waiter call, accept, undo, ready, served, close table, and every staff page at 360 and 1280 px. Not checked on a real phone.
+
+## 2026-12-16 — Staff screens for a full house, two-tap orders, feedback at goodbye
+### Changed
+- **Floor** replaces the order columns: one colour-coded tile per table (calling, new order, in kitchen, seated, free), always in the same place. Tap a table for its orders, total and "Close table" (ADR-019).
+- **"Needs you"** list beside it: waiter calls first, then new orders grouped by table, longest wait on top, one tap each.
+- **Orders take two taps instead of four**: Accept, then Served. "Served" is optional, because closing the table does it. One tap accepts all of a table's new orders.
+- **Waiter calls take one tap** ("On my way") instead of two.
+- **Closing a table** marks orders in the kitchen as served. It is refused only while an order is new, so nothing unseen is lost.
+- **Guests**: closing the table switches their phone to a goodbye screen at once, with one rating and what they had. Feedback is no longer asked on every order.
+- "Waiter is on the way" now shows only after staff answer. Before that it says "Waiter called".
+- The staff header uses the restaurant's own colour; sections have icons; sign out stays in reach.
+### Added
+- **Kitchen** page: full tickets, oldest first, red time after 20 minutes, and a "To make" total per dish.
+### Removed
+- Past orders page. The orders are still saved; the page can return when needed.
+### Fixed
+- The guest had to refresh after the table was closed: their phone only listened while an order was in progress. It now listens for the whole visit.
+- The guest's order sheet showed the default green instead of the restaurant's colour.
+### Checked
+- 74 tests. In Chrome (production build) with 40 tables, 42 orders of up to 14 dishes and 4 calls at once, on desktop, tablet and phone widths. Staff taps show in about 20 ms; a closed table reached the guest's phone in 1.3 s; a new order reached the floor in 1.7 s.
+
+## 2026-12-16 — Instant updates over WebSockets, far fewer database reads
+### Added
+- **WebSocket updates** (Socket.IO) for the staff board and the guest's order status. Changes are pushed as soon as they are saved (ADR-018).
+- **Live orders are kept in server memory.** Each restaurant's board is read from the database once, then updated by our own writes. Watching the board or an order status no longer queries the database.
+- **`npm run db:move`**: copies everything to a new database (e.g. Singapore), checks every row count, then switches `.env.local`. The old database is only read.
+- Optional Redis (`REDIS_URL`) to keep several servers in step. Not needed with one server, and not yet tested against a real Redis.
+### Changed
+- `npm run dev` and `npm start` now run our own server (`server.mjs`): Next.js and the sockets on one port.
+- The old polling addresses stay as a backup, used only while the socket is down.
+- Queries are prepared, which saves one database round trip each (about 275 ms from India to us-east-1). Placing an order also reads everything in one trip.
+- Removing a team member closes their open boards at once.
+### Fixed
+- After a server restart, open pages could hang on a button press: Next.js left early hot-reload sockets unanswered, and the browser queued ours behind them.
+### Removed
+- Three empty `zz-check-*` test restaurants.
+### Measured (production build on the dev machine in India, database still in us-east-1)
+- Staff tap → guest's phone: 1.7 s. Send order → staff board: 2.9 s. No backup polls. What remains is saving to the distant database.
+- 73 tests pass. Clicked through in Chrome with staff and guest side by side, including two server restarts.
+
+## 2026-12-15 — Phase 6: the live staff dashboard
+You reported that orders and waiter calls didn't show on the dashboard. Cause: they were saved correctly, but no staff screen read them yet. This phase builds it.
+### Added
+- **Live orders** (`/dashboard/{restaurant}`, now the first page staff see): waiter calls on top, then New → In the kitchen → Ready. Each ticket shows table, guest, items, sizes, kitchen note and waiting time. Updates by itself (checks 4 s after each reply, ADR-009).
+- **One tap per step** (Accept → Start preparing → Mark ready → Mark served), shown at once, with **Undo** and a two-step Cancel. If a colleague already moved the order, you are told and nothing is overwritten. The guest's screen follows.
+- **Waiter calls**: "On my way", then "Done" (the guest can then call again).
+- **Open tables**: who is seated, number of orders and running total. "Close table" ends the visit so phones that left can't order; refused while an order is in progress.
+- **Sound** for new orders and calls, repeated every 30 s until picked up. It keeps the screen awake while on. The waiting count shows in the tab title.
+- **Past orders** and **Feedback** pages. The setup checklist moved to `/setup`, linked until it's complete; it is still the first page until there is a menu and a table.
+- A clear banner when the board loses its connection or the person loses access.
+- 8 new tests (69 total). Clicked through in Chrome with a guest order placed from a second tab. Migration 0006 (two indexes).
+### Fixed
+- Deleting a table that already has orders would have crashed. The delete button is now hidden for such tables (pause them instead), so old bills stay correct.
+- An order sent at the same moment as "Close table" can't slip through: both lock the visit.
+
+## 2026-12-15 — Phase 5: the guest flow
+### Added
+- **QR page** `/r/{restaurant}/t/{table code}`: name → menu → order → live status → call waiter → feedback. Everything on it is the restaurant's own: name, area, colour, menu and table.
+- **Name screen**: no sign-up. The visit is a signed, httpOnly cookie, valid 6 hours (ADR-010, now accepted).
+- **Menu**: category chips follow your scroll, sizes, sold-out items, diet marks. The cart survives a reload or a locked phone (sessionStorage).
+- **Ordering**: prices are worked out on the server. Sold-out, hidden or foreign items are refused with a clear message, and the order is numbered per restaurant. Sending is idempotent: a retry after a bad connection can't double-order. Kitchen note is optional.
+- **Live status**: the order sheet shows Sent → Accepted → Preparing → Ready → Served. Polls every 8 s only while something is in progress and the screen is on (realtime decided in phase 6).
+- **Call waiter**: one open call per table; repeat taps join it.
+- **Feedback**: 1–5 stars + optional comment, once per visit.
+- **Rate limits** on every guest action (`request_limits` table, migration 0005).
+- **Caching**: the QR lookup and the menu are cached and refreshed the moment staff change them. A repeat page view's lookup dropped from 0.65 s to 0.05 s.
+- 61 tests (was 52), including forged cookies, another restaurant's items, paused tables and replayed orders. Click-through verified in Chrome: name → add → send → call → reload.
+### Fixed
+- The rate limiter's timestamps broke on the live Postgres driver (PGlite accepted them). Caught by the browser test.
+### Found
+- **Why the app feels slow**: from your machine each database round trip to Neon (US East) takes about 280 ms, and a page makes 5–10. See knownIssues.
+
+## 2026-12-15 — Phase 4: accounts, restaurants, menu, tables, team
+You approved the design system (design tweaks are parked for the Polishing phase). Phase 4 is built.
+### Added
+- **Sign-up / sign-in** (`/sign-up`, `/sign-in`) with email + password (Better Auth, sessions in our DB). Rate-limited: 5 sign-in tries a minute, 5 sign-ups an hour, enforced in the database so it holds across servers. ADR-013.
+- **Create your restaurant** (`/onboarding`): name, web address, area, phone, address and brand colour, with a live preview of what guests will see.
+- **Staff area** at `/dashboard/{restaurant}`, with Overview (setup checklist), Menu, Tables, Team and Settings. The address names the restaurant; every request checks membership. An account can own or work at up to 10 restaurants (switcher). ADR-014.
+- **Menu editor**: categories (add, rename, reorder, hide, delete), items (veg/non-veg/egg/vegan, description, single price or 2–6 sizes with quick-fill Large/Small and Half/Full, sold-out switch, reorder, delete).
+- **Tables and QR codes**: add many at once (T9, T10…), rename, seats, pause, new QR (the old sticker stops working), delete, and a print sheet (6 per A4 page) in the restaurant's own name and colour. Use "Save as PDF" to get a PDF.
+- **Team**: single-use invite links (7 days) to share on WhatsApp, roles (owner / manager / staff), role changes and removal, with last-owner protection. ADR-015.
+- Every change is written to the audit log.
+- **Migrations** 0002 (restaurant profile columns, rate-limit table), 0003 (invitations), 0004 (invitations RLS), applied to Neon.
+- 52 tests (was 24), including cross-restaurant tampering on every new service.
+### Multi-tenant, as asked
+Names, areas, colours, menus, tables and teams all come from each restaurant's own row and RLS scope. A test proves two restaurants see only their own names. The only fixed sample data is on the dev-only `/design` page.
+### Decided against (for now)
+- Email verification and password reset need an email provider, so they're deferred.
+- Menu photo upload needs a storage account, so it's deferred.
+- A PDF library: the browser's "Save as PDF" covers the QR sheet.
+
+## 2026-12-15 — Design system: "Spot-ink label" chosen and built
+### Added
+- **Direction**: You chose *Spot-ink label*. The guest menu reads as a printed label in two inks: rules, bands and type carry the structure, not rounded photo cards. ADR-011.
+- **Tokens** (`src/app/globals.css`): inks (stock, key, spot, gold, tone-1…4), food-mark colours, easing curves, sheet animations, plus the `font-display-tight`, `rule-double`, `scrollbar-none` and safe-area utilities.
+- **Fonts** (`layout.tsx`, self-hosted by next/font): Bricolage Grotesque (condensed display) and Mukta (UI; it has a Devanagari cut for later Hindi).
+- **Per-restaurant accent** (`src/lib/theme/accent.ts` and `<TenantScope>`): a restaurant's colour becomes the spot ink. A colour too light for white text is darkened in the same hue until it reaches 4.5:1. ADR-012.
+- **Base components** in `src/components/ui/`: Button, LabelFrame, Masthead, Band, Chip/ChipRail, DietMark, Price, VariantPicker, QtyStepper, MenuItemRow, BottomDock/CartBar/CallWaiterButton, TextField, Sheet, StatusTrack, PoweredBy, TenantScope.
+- **`formatPaise()`** (`src/lib/money.ts`): the one place paise become ₹ text (en-IN grouping, e.g. ₹1,23,450.50).
+- **`/design` review page** (dev only; returns 404 in production): an interactive 390 px guest preview built from the real components, plus specimens.
+- **Mobile-native baseline**: viewport-fit=cover, safe-area padding, no tap flash, 16 px+ inputs (no iOS zoom), `touch-action: manipulation`, hover only on hover-capable devices, `dvh` units, reduced-motion support.
+- **Gold guard**: when a restaurant's colour is gold-like (hue within 20° of gold), "in your order" prints in key ink with an inner rule, so brand and order state never look alike.
+- **OrderLine**: the order sheet's lines are editable (stepper; 0 removes the line), plus an empty state.
+- **Button `loading`** state (spinner, ignores taps; distinct from disabled). Distinct egg and vegan food-mark shapes, with veg and non-veg kept FSSAI-exact.
+- `typographic()` (`src/lib/text.ts`): curls apostrophes in restaurant names (Daxi’s).
+- `DESIGN.md` + `.impeccable/design.json`: the design system recorded from the shipped code.
+- 13 unit tests (accent contrast, gold guard, money, typography). The suite is now 24 tests.
+- **Independent design review**: two fix rounds (dock floor, category overflow cue, gold-only rule, food marks, loading state, editable order, masthead size, copy), then a "ship" verdict.
+### Changed
+- The root page and layout replace the create-next-app boilerplate (Geist fonts removed).
+- Dependencies: radix-ui, class-variance-authority, clsx, tailwind-merge, lucide-react (see TechStack).
+### Decided against (for now)
+- The shadcn CLI and Motion. We use the same pattern, Radix plus cva and copied components, without the CLI's generic token file. CSS transitions cover every motion we have so far. Motion arrives if a drag-to-dismiss sheet needs it.
+
+## 2026-12-14 — Design system phase started
+### Added
+- `PRODUCT.md`: product truth for the design skills (users, scene, principles, accessibility). Your answers: guests see the **restaurant's brand first** ("Powered by Restro"); "Restro" is a **working name**; Daxi's Restro (Korba) is the **pilot**; **English only** at launch, i18n-ready.
+- `.impeccable/`: the design skill's working folder. A visual-direction decision page with 4 phone sketches of the guest menu, using the pilot's real menu.
+### Pending
+- You choose a visual direction, then we build the tokens and base components.
+
+## 2026-12-14 — Neon connected
+### Added
+- Migrations `0000_init` and `0001_rls` applied to Neon (Postgres 18.7, aws us-east-1).
+- Demo Bistro seeded on Neon.
+- `npm run db:check`: a live smoke test over the pooled URL (connectivity, isolation, fail-closed, no leak on pooled connections). All 6 checks pass.
+- `GET /api/health`: database readiness probe; verified against the production build.
+- `scripts/db-url.ts`: tooling derives Neon's direct (non-pooler) URL from `DATABASE_URL` when `DATABASE_URL_DIRECT` is unset.
+### Changed
+- `runInTenant` sets the role and the tenant in one statement (`set_config('role', …, true)`), saving a round trip per tenant transaction.
+- Scripts use an `async main()` (tsx loads `.ts` as CommonJS, which has no top-level await).
+### Not done (needs your decision)
+- I didn't run Neon's suggested `neon init/deploy` (it provisions Neon Auth and Realtime and rewrites `.env.local`). See ADR-008 and ADR-009.
+
+## 2026-12-14 — Foundation (phases 1–3)
+### Added
+- Documentation set in `docs/` and `CLAUDE.md` with the owner's working rules.
+- Database schema (16 tables) in `src/db/schema/`: Better Auth identity, restaurants, memberships, dining tables, audit logs, menu categories, items, variants, guest sessions, orders, order items, service requests, feedback.
+- Tenant isolation with Postgres Row-Level Security (`drizzle/0001_rls.sql`) and the `withTenant()` wrapper — ADR-002 and ADR-003.
+- Composite tenant foreign keys, money as integer paise, idempotent orders, deduplicated waiter calls — ADR-005 and ADR-006.
+- Menu item variants (Large/Small, Half/Full), driven by the owner's sample menu — ADR-007.
+- Env validation (`src/lib/env.ts`), `.env.example`, demo seed script, npm scripts.
+- Test suite on PGlite: 11 tests covering isolation, fail-closed behavior, no context leak, append-only audit, cross-tenant FK rejection, request dedupe and variants.
+### Changed
+- `@types/node` 20 → 24, to match the Node 24 runtime and resolve a vitest peer conflict.
+- `.gitignore` now allows `.env.example`.
+- `vitest.config` uses the `.mts` extension (ESM).

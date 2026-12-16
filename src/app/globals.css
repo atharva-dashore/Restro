@@ -1,26 +1,164 @@
 @import "tailwindcss";
 
+/*
+ * Restro "Spot-ink label" world. Two inks on uncoated stock:
+ * KEY (near-black) for type and rules, one SPOT (tenant accent) for bands and
+ * the primary action, GOLD only to mean "this is in your order".
+ * Tenant scopes override --spot / --spot-ink / --spot-wash (src/lib/theme/accent.ts).
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --stock: #f6f5f1;
+  --key: #1a1916;
+  --spot: #12664f;
+  --spot-ink: #145341;
+  --spot-wash: #dfe7e1;
+  --gold: #f2b21b; /* "in your order" only; tenant scope may swap it (gold-like brands) */
+  --on-gold: #1a1916;
+  --gold-rule: transparent; /* inner rule on the in-order fill, drawn only for gold-like tenants */
+  --tone-1: #e9e8e2; /* sunk panels */
+  --tone-2: #c9c7be; /* hairline rules */
+  --tone-3: #8c8a80; /* borders, disabled — never body text (3.2:1) */
+  --tone-4: #55534b; /* secondary text (7:1) */
+  --veg: #1c8a3d;
+  --nonveg: #8f3a1d;
+  --egg: #b26b00;
+  --danger: #b3261e;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-stock: var(--stock);
+  --color-key: var(--key);
+  --color-spot: var(--spot);
+  --color-spot-ink: var(--spot-ink);
+  --color-spot-wash: var(--spot-wash);
+  --color-gold: var(--gold);
+  --color-on-gold: var(--on-gold);
+  --color-tone-1: var(--tone-1);
+  --color-tone-2: var(--tone-2);
+  --color-tone-3: var(--tone-3);
+  --color-tone-4: var(--tone-4);
+  --color-veg: var(--veg);
+  --color-nonveg: var(--nonveg);
+  --color-egg: var(--egg);
+  --color-danger: var(--danger);
+
+  --font-sans: var(--font-mukta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-mukta), ui-sans-serif, sans-serif;
+
+  --ease-out: var(--ease-out);
+  --ease-in-out: var(--ease-in-out);
+  --ease-drawer: var(--ease-drawer);
+
+  --animate-sheet-in: sheet-in 380ms var(--ease-drawer);
+  --animate-sheet-out: sheet-out 220ms var(--ease-out);
+  --animate-scrim-in: fade-in 300ms var(--ease-out);
+  --animate-scrim-out: fade-out 200ms var(--ease-out);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes sheet-out { to { transform: translateY(100%); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overscroll-behavior-y: none;
+    scrollbar-color: var(--tone-3) transparent;
+    background: var(--stock);
+    color: var(--key);
+  }
+  body {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.45;
+    caret-color: var(--spot);
+  }
+  ::selection {
+    background: var(--spot-wash);
+    color: var(--key);
+  }
+  :focus-visible {
+    outline: 2px solid var(--key);
+    outline-offset: 2px;
+  }
+  a {
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
+  /* iOS zooms into inputs under 16px. */
+  input, textarea, select {
+    font-size: max(16px, 1em);
+  }
+  button, a, [role="button"], [role="radio"], label {
+    touch-action: manipulation;
+  }
+  button, [role="button"], [role="radio"] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@utility font-display-tight {
+  font-family: var(--font-display);
+  font-stretch: 75%;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  line-height: 0.92;
+}
+
+/* The double rule: 2px outer, 1px inner, 3px gap. The world's signature frame. */
+@utility rule-double {
+  border: 2px solid currentColor;
+  padding: 3px;
+}
+@utility rule-double-inner {
+  border: 1px solid currentColor;
+}
+
+@utility select-arrow {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238c8a80' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.875rem center;
+  background-size: 1.125rem;
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Printed QR sheets: A4, real ink colours, no browser chrome. */
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+  html {
+    background: #fff;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
 }

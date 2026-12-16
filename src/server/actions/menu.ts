@@ -1,0 +1,133 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { refresh, updateTag } from "next/cache";
+import { z } from "zod";
+import { systemDb } from "@/db/client";
+import { categorySchema, itemSchema } from "@/lib/validation/menu";
+import { fieldErrors, type FormState } from "@/lib/validation/restaurant";
+import * as menu from "@/server/services/menu";
+import { authorize } from "@/server/session";
+import { menuTag } from "@/server/tags";
+import { formValues } from "./form-values";
+
+/**
+ * Menu Server Actions. Each one: re-authorizes (membership + "menu.edit"),
+ * validates, runs the tenant-scoped service, then refreshes the editor and
+ * invalidates the guest menu cache. Ids from the client only act inside RLS.
+ */
+const DENIED: FormState = { message: "Only owners and managers can edit the menu." };
+const uuid = z.uuid();
+
+async function staffFor(slug: string) {
+  const ctx = await authorize(slug, "menu.edit");
+  return ctx ? { ctx, actor: { restaurantId: ctx.restaurant.id, userId: ctx.user.id } } : null;
+}
+
+function done(restaurantId: string) {
+  updateTag(menuTag(restaurantId));
+  refresh();
+}
+
+export async function createCategoryAction(slug: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  const s = await staffFor(slug);
+  if (!s) return DENIED;
+  const parsed = categorySchema.safeParse(formValues(fd));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error), values: formValues(fd) };
+  await menu.createCategory(systemDb, s.actor, parsed.data.name);
+  done(s.actor.restaurantId);
+  return { ok: true };
+}
+
+export async function renameCategoryAction(slug: string, id: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  const s = await staffFor(slug);
+  if (!s || !uuid.safeParse(id).success) return DENIED;
+  const parsed = categorySchema.safeParse(formValues(fd));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error), values: formValues(fd) };
+  await menu.updateCategory(systemDb, s.actor, id, { name: parsed.data.name });
+  done(s.actor.restaurantId);
+  return { ok: true };
+}
+
+export async function setCategoryVisibleAction(slug: string, id: string, isActive: boolean) {
+  const s = await staffFor(slug);
+  if (!s || !uuid.safeParse(id).success) return;
+  await menu.updateCategory(systemDb, s.actor, id, { isActive });
+  done(s.actor.restaurantId);
+}
+
+export async function moveCategoryAction(slug: string, id: string, direction: "up" | "down") {
+  const s = await staffFor(slug);
+  if (!s || !uuid.safeParse(id).success) return;
+  await menu.moveCategory(systemDb, s.actor, id, direction);
+  done(s.actor.restaurantId);
+}
+
+export async function deleteCategoryAction(slug: string, id: string) {
+  const s = await staffFor(slug);
+  if (!s || !uuid.safeParse(id).success) return;
+  await menu.deleteCategory(systemDb, s.actor, id);
+  done(s.actor.restaurantId);
+}
+
+export async function setItemAvailableAction(slug: string, id: string, isAvailable: boolean) {
+  const s = await staffFor(slug);
+  if (!s || !uuid.safeParse(id).success) return;
+  await menu.setItemAvailability(systemDb, s.actor, id, isAvailable);
+  done(s.actor.restaurantId);
+}
+
+export async function moveItemAction(slug: string, id: string, direction: "up" | "down") {
+  const s = await staffFor(slug);
+  if (!s || !uuid.safeParse(id).success) return;
+  await menu.moveItem(systemDb, s.actor, id, direction);
+  done(s.actor.restaurantId);
+}
+
+export async function deleteItemAction(slug: string, id: string) {
+  const s = await staffFor(slug);
+  if (!s || !uuid.safeParse(id).success) return;
+  await menu.deleteItem(systemDb, s.actor, id);
+  done(s.actor.restaurantId);
+  redirect(`/dashboard/${slug}/menu`);
+}
+
+/** Reads the item form: repeated variant rows arrive as parallel arrays. */
+function readItemForm(fd: FormData) {
+  const all = (k: string) => fd.getAll(k).map(String);
+  const names = all("variantName");
+  const prices = all("variantPrice");
+  const ids = all("variantId");
+  return {
+    categoryId: String(fd.get("categoryId") ?? ""),
+    name: String(fd.get("name") ?? ""),
+    description: String(fd.get("description") ?? ""),
+    diet: String(fd.get("diet") ?? ""),
+    isAvailable: fd.get("isAvailable") === "on",
+    hasVariants: fd.get("hasVariants") === "on",
+    price: String(fd.get("price") ?? ""),
+    variants: names
+      .map((name, i) => ({ id: ids[i] || undefined, name, priceMinor: prices[i] ?? "" }))
+      .filter((v) => v.name.trim() || v.priceMinor.trim()),
+  };
+}
+
+export async function saveItemAction(slug: string, itemId: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
+  const s = await staffFor(slug);
+  if (!s) return DENIED;
+  if (itemId && !uuid.safeParse(itemId).success) return DENIED;
+  const raw = readItemForm(fd);
+  const parsed = itemSchema.safeParse(raw);
+  if (!parsed.success) return { errors: fieldErrors(parsed.error), values: formValues(fd) };
+
+  let id: string | null;
+  try {
+    id = await menu.saveItem(systemDb, s.actor, parsed.data, itemId ?? undefined);
+  } catch {
+    // Composite FK: the category isn't this restaurant's (stale page or tampering).
+    return { message: "That category no longer exists. Reload the page and try again.", values: formValues(fd) };
+  }
+  if (!id) return { message: "This item no longer exists.", values: formValues(fd) };
+  updateTag(menuTag(s.actor.restaurantId));
+  redirect(`/dashboard/${slug}/menu#item-${id}`);
+}
