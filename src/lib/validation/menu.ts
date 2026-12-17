@@ -3,6 +3,9 @@ import { MAX_PRICE_PAISE, parseRupees } from "@/lib/money";
 
 export const DIETS = ["veg", "non_veg", "egg", "vegan"] as const;
 export const MAX_VARIANTS = 6;
+/** Far above any real menu. Stops one account from filling the database or slowing guest pages. */
+export const MAX_CATEGORIES = 60;
+export const MAX_ITEMS = 1000;
 
 const rupees = z
   .string()

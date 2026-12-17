@@ -10,8 +10,6 @@ import { cn } from "@/lib/cn";
  * inside the TenantScope, or it loses the restaurant's colour.
  */
 export const Sheet = Dialog.Root;
-export const SheetTrigger = Dialog.Trigger;
-export const SheetClose = Dialog.Close;
 
 export function SheetContent({
   title,

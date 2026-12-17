@@ -32,4 +32,4 @@ Premium, smooth, trustworthy, simple, beginner-friendly. Guest UI is mobile-firs
 ## Scope decisions log
 - 2026-12-14 — Guests see the restaurant's brand first; each restaurant can set its name, logo and one accent colour; Restro appears only as "Powered by Restro". "Restro" is a working name. Daxi's Restro (Korba) is the pilot. English only at launch.
 - 2026-12-14 — All "missing items" from the planning review accepted into scope: menu management, QR/PDF generator, order status flow, staff sound alerts, PWA, i18n readiness, audit logs, legal pages.
-- 2026-12-14 — Menu items support variants (sizes/portions), driven by the owner's real sample menu (`public/SampleMenu.md`).
+- 2026-12-14 — Menu items support variants (sizes/portions), driven by the owner's real sample menu (`docs/samples/SampleMenu.md`).

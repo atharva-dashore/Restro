@@ -1,7 +1,6 @@
 # Known Issues and Tech Debt
 
 - **The old us-east-1 database still holds a copy of the data** (`OLD_DATABASE_URL`). Delete that Neon project once the Singapore one has proved itself. Host the app in Singapore too.
-- **`public/SampleMenu.md` is publicly served** at `/SampleMenu.md` because it sits in `public/`. It contains a real restaurant's name, address and phone number. If that's not intended, move it to `docs/samples/`. Left in place pending the owner's decision.
 - **The app role is switched with SET ROLE on the owner connection** (ADR-003). If application code ran `RESET ROLE` inside a transaction, it could escape RLS. Mitigation: only `withTenant` touches roles, and code review covers it. Hardening option for production: a dedicated `restro_app` login and connection string.
 - **Insert order on bulk `RETURNING`**: the seed maps variants to items by `RETURNING` order. Postgres returns rows in VALUES order in practice, but doesn't guarantee it. This is acceptable for seed data only and must not be used in product code.
 - **esbuild postinstall blocked** by npm allow-scripts. drizzle-kit and tsx still work because the platform binary comes from an optional dependency. Run `npm approve-scripts esbuild` if tooling breaks.
@@ -11,14 +10,14 @@
 - **No email verification or password reset yet.** Needs an email provider (e.g. Resend). Until then a forgotten password needs manual help, and anyone can sign up with an email they don't own (they still only see restaurants they create or are invited to).
 - **Restaurant web address can't be changed.** It's printed in every QR code; changing it needs a redirect table (not built).
 - **Menu photos not supported yet.** `menu_items.image_url` exists; upload needs a storage choice.
-- **Production must set `APP_URL` to the real domain.** Better Auth only trusts requests from that origin; on a different host or port, sign-in fails with a 403.
-- **Invite page lookups are not rate-limited.** Tokens are 192-bit random, so guessing is infeasible; add a limit with the phase-7 rate limiter anyway.
-- **Dev-tool advisories:** `npm audit` reports 4 moderate issues in esbuild under drizzle-kit (local migration tool only, not shipped).
+- **Anyone can sign up and create restaurants** (up to 10 each). Intended for a SaaS; if it gets abused, add email confirmation or a CAPTCHA.
+- **Someone with a photo of a table's QR code can order from elsewhere** until the table is closed or its QR code is renewed. Staff see each order before it's cooked, and limits per table apply.
+- **Many wrong passwords lock new sign-ins for that email for up to 15 minutes.** Signed-in devices keep working.
+- **Dev-tool advisories:** `npm audit` reports 4 moderate issues in an old esbuild under drizzle-kit. They affect only its development server, which we never run. The suggested fix downgrades drizzle-kit, so don't use `npm audit fix --force`.
 - **Status code on streamed 404s/redirects is 200.** Membership checks run inside `<Suspense>`, so "not found" and redirects happen after streaming starts (the page shows not-found, with noindex). Acceptable for the private staff area.
 - **Run one server process for now.** Before running two: set `REDIS_URL`, test the Redis relay against a real Redis (it has never been run), and give Next.js a shared cache handler, because `updateTag` only clears the cache of its own process.
 - **Guest page tab title is "Menu"**, not the restaurant name. Pending a check of `generateMetadata` under Cache Components.
 - **Edits made directly in the database** (SQL console, scripts) reach open boards only at the 10-minute refresh. Changes made in the app show at once.
-- **`request_limits` rows are never cleaned up.** Expired rows are harmless; add a daily delete (`window_start < now() - 1 day`) with the phase-7 jobs.
 - **Deploys drop sockets for a few seconds.** Screens reconnect by themselves and show a "Not connected" banner meanwhile.
 - **The board may update more slowly in a background tab.** Browsers slow timers in hidden tabs. Keep the board on screen; it refreshes at once when shown.
 - **A guest who closes the browser before the table is closed is never asked for feedback**, unless they open the page again within 6 hours of sitting down. There is no other way to reach them.

@@ -32,8 +32,6 @@ export const createRestaurantSchema = restaurantProfileSchema.extend({
     }),
 });
 
-export type RestaurantProfileInput = z.input<typeof restaurantProfileSchema>;
-
 /** Field → first message, for inline form errors. */
 export function fieldErrors(error: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};

@@ -2,6 +2,30 @@
 
 Newest first. Each entry: what changed and why.
 
+## 2026-12-17 — Ready for deployment
+### Security
+- **Next.js 16.5.3**: includes the security fixes released on 15 December.
+- Flood limits, body size cap and slow-connection timeouts in front of the app (ADR-022).
+- Limits no longer trust an address the visitor can make up. Sign-in is also limited per email. Common passwords are refused.
+- Fixed: a crafted sign-in link could send someone to another site afterwards.
+- Fixed: two owners removing each other at the same moment could leave a restaurant with none.
+- Fixed: invites stayed valid after the owner who made them lost access.
+- Security headers on every page. Unused endpoints (image resizing, profile update) are off.
+- The server refuses to start with a missing or unsafe setting.
+### Fixed
+- Guests could pick 50 of a dish, but the server accepts 20, so the order failed. The stepper now stops at 20.
+- A full restaurant on one Wi-Fi could hit the limit for new guests (12 in 10 minutes). Now 120, and 30 per table.
+- After a table closed, the guest's phone asked the server once more for nothing.
+### Added
+- Pages for "not found" and for errors, `robots.txt`, limits on menu size, daily clean-up of expired counters and sign-ins.
+- `docs/Deployment.md` and a real README. `npm run db:migrate` works on the server without development packages.
+- Clean shutdown on deploys: requests in progress finish, then screens reconnect to the new version.
+### Changed
+- 20 database connections instead of 5, and one round trip fewer per guest page.
+- The sample menu moved out of the public folder and is no longer in the repository. Default Next.js images and unused code removed.
+### Checked
+- 100 tests and a production build. Against the running production server: forged cookies, other restaurants' data, foreign origins, password guessing, a flood and an oversized body were all refused; 400 phones opened the menu and connected with no failures; a guest visit and all staff pages worked in a real browser. Not checked: the real host, real phones.
+
 ## 2026-12-16 — First upload to GitHub
 ### Changed
 - The project is in git as "MVP". AI tool files and local notes are ignored and stay on the owner's computer.

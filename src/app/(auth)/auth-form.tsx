@@ -7,11 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/form";
 import { TextField } from "@/components/ui/text-field";
 import { authClient } from "@/lib/auth-client";
-
-/** Only same-site relative paths, so `?next=` can't bounce users to another site. */
-function safeNext(raw: string | null): string {
-  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/dashboard";
-}
+import { safeNext } from "@/lib/safe-next";
 
 function explain(error: { status?: number; code?: string; message?: string } | null): string {
   if (!error) return "Something went wrong. Please try again.";
@@ -22,6 +18,8 @@ function explain(error: { status?: number; code?: string; message?: string } | n
     case "USER_ALREADY_EXISTS":
     case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
       return "An account with this email already exists. Sign in instead.";
+    case "PASSWORD_TOO_COMMON":
+      return "That password is too easy to guess. Try a few words together.";
     case "PASSWORD_TOO_SHORT":
       return "Use at least 8 characters for the password.";
     default:

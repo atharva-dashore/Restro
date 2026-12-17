@@ -2,15 +2,18 @@
 
 How clients talk to the server. Mutations are **Server Actions** unless a Route Handler is needed (streaming, webhooks, external callers). Every entry point: authenticate → authorize → validate (Zod) → `withTenant` → narrow response.
 
+## Every request
+Before any page runs, `server/guard.mjs` may answer 429 (about 400 requests at once, then 15 a second, per address; `/_next/static` is free) or 413 (body over 256 KB). See ADR-022.
+
 ## Live
 ### `GET /api/health`
-Readiness probe for uptime monitors and deploy checks. Runs `select 1` at request time (`connection()`), with no caching.
+Deploy check. Runs `select 1`, at most once every 5 seconds however many ask. Point uptime monitors at `/` instead.
 - 200 `{ "ok": true, "db": "up", "latencyMs": 284 }`
 - 503 `{ "ok": false, "db": "down" }`
 No auth; exposes no data.
 
 ### Auth — `/api/auth/*` (Better Auth)
-`POST /api/auth/sign-up/email` `{ name, email, password }`, `POST /api/auth/sign-in/email` `{ email, password }`, `POST /api/auth/sign-out`, `GET /api/auth/get-session`. Called from the browser (`src/lib/auth-client.ts`) so rate limits apply: sign-in 5 a minute, sign-up 5 an hour, others 100 a minute; 429 when exceeded. The session cookie is httpOnly, valid 30 days, with a 5-minute signed cache.
+`POST /api/auth/sign-up/email` `{ name, email, password }`, `POST /api/auth/sign-in/email` `{ email, password }`, `POST /api/auth/sign-out`, `GET /api/auth/get-session`. Called from the browser (`src/lib/auth-client.ts`) so rate limits apply: per address, sign-in 10 a minute, sign-up 10 an hour, others 100 a minute; per email, sign-in 10 in 15 minutes; 429 when exceeded. Common passwords give 400 `PASSWORD_TOO_COMMON`. `/update-user` is off. The session cookie is httpOnly, valid 30 days, with a 5-minute signed cache.
 
 ### Pages (staff)
 `/sign-in`, `/sign-up` (`?next=` accepts same-site paths only), `/onboarding`, `/dashboard` (chooser or redirect), `/dashboard/{slug}` (+ `/menu`, `/menu/items/new?category=`, `/menu/items/{id}`, `/tables`, `/tables/print`, `/team`, `/settings`), and `/invite/{token}` (public). Non-members get 404.
@@ -29,8 +32,8 @@ Planned contracts are below; each is finalized and documented here when it is bu
 - **Page** `/r/{slug}/t/{token}`: unknown or mismatched token → "QR isn't working"; paused table or suspended restaurant → "not taking orders"; no valid cookie for this table → name screen; otherwise the menu.
 - **Cookie** `restro_guest`: signed `{s: session, r: restaurant, t: table, e: expiry}`, httpOnly, SameSite=Lax, Secure in prod, 6 h (ADR-016).
 - **Actions** (`actions/guest.ts`, all bound to slug + token, all rate-limited):
-  - `startVisitAction(fd: name)` → sets the cookie and redirects (12 per 10 min per IP).
-  - `placeOrderAction({ lines: [{ itemId, variantId?, qty 1–20 }] ≤30, note? ≤200, idempotencyKey })` → `{ ok: true, order }` or `{ ok: false, message, unavailable?, ended? }`. Same key → same order (12 per 10 min per visit).
+  - `startVisitAction(fd: name)` → sets the cookie and redirects (120 per 10 min per address, 30 per table).
+  - `placeOrderAction({ lines: [{ itemId, variantId?, qty 1–20 }] ≤30, note? ≤200, idempotencyKey })` → `{ ok: true, order }` or `{ ok: false, message, unavailable?, ended? }`. Same key → same order (12 per 10 min per visit, 40 per table).
   - `callWaiterAction()` → `{ ok }`, one open call per table (10 per 10 min).
   - `feedbackAction({ rating 1–5, comment? ≤500 })` → `{ ok }`, once per visit. Works after the visit has ended; the goodbye screen asks for it.
 - **`GET /api/guest/state`**: backup for the socket, answered from memory. Cookie only; 401 `{ ended: true }` when the visit is over. `no-store`.

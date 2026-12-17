@@ -4,12 +4,12 @@ Every dependency, why it's here, and the phase it arrived in. Remove a dependenc
 
 ## Runtime
 - **Node.js 24**: the current LTS line; built-in `process.loadEnvFile` avoids a dotenv dependency.
-- **Next.js 16.5** (App Router, `cacheComponents`, `partialPrefetching`): full-stack React with Server Components, Server Actions and fine-grained caching (ADR-001).
+- **Next.js 16.5.3** (App Router, `cacheComponents`, `partialPrefetching`): full-stack React with Server Components, Server Actions and fine-grained caching (ADR-001).
 - **React 19.3**.
 - **TypeScript 5** in strict mode.
 
 ## Data
-- **Postgres** (hosted on Neon, planned): relational integrity, RLS for tenant isolation (ADR-003), mature and portable. Neon gives serverless scaling, a built-in pgbouncer pooler and database branches for previews.
+- **Postgres** (hosted on Neon, Singapore): relational integrity, RLS for tenant isolation (ADR-003), mature and portable. Neon gives serverless scaling, a built-in pgbouncer pooler and database branches for previews.
 - **drizzle-orm 0.45**: typed SQL-first ORM (ADR-004).
 - **drizzle-kit 0.31** (dev): migration generation, plain SQL output.
 - **postgres (postgres.js) 4.3**: fast driver. Queries are prepared (`src/db/client.ts`): one round trip instead of two, and Neon's pooler supports it.

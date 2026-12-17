@@ -3,6 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import { systemDb } from "@/db/client";
+import { bucketOf, IP_HEADER } from "../../server/guard.mjs";
 import { getGuestMenu, resolveTable, type Guest, type TableContext } from "@/server/services/guest";
 import { GUEST_COOKIE, guestClaims } from "@/server/guest-cookie";
 import { menuTag, restaurantTag, tablesTag } from "@/server/tags";
@@ -50,7 +51,7 @@ export async function guestFor(slug: string, token: string) {
   return guest ? { ctx, guest } : null;
 }
 
+/** The visitor's address as our own server saw it; X-Forwarded-For can be made up (server/guard.mjs). */
 export async function clientIp(): Promise<string> {
-  const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+  return bucketOf((await headers()).get(IP_HEADER) ?? "unknown");
 }

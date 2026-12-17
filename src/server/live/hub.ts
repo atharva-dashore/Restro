@@ -78,8 +78,11 @@ export const liveSnapshot = async (restaurantId: string) => snapshotOf(await cur
 
 export async function visitSnapshot(restaurantId: string, visitId: string): Promise<VisitView> {
   const e = await current(restaurantId);
-  // A visit started seconds ago on another server may not have reached this one yet.
-  return viewVisit(e.state.visits.has(visitId) ? e.state : (await load(restaurantId)).state, visitId);
+  // Unknown here: it may have started on another server (also during a deploy, when two run
+  // for a moment), so look again before saying goodbye. At most every 2 s, because ended
+  // visits are unknown too and their phones may still ask.
+  const reread = !e.state.visits.has(visitId) && Date.now() - e.loadedAt > 2000;
+  return viewVisit(reread ? (await load(restaurantId)).state : e.state, visitId);
 }
 
 /* -------------------------------------------------------------- pushing */

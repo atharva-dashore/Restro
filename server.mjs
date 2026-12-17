@@ -6,11 +6,20 @@
 import { createServer } from "node:http";
 import next from "next";
 import { Server } from "socket.io";
+import { createGuard } from "./server/guard.mjs";
 
 const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT ?? 3000);
 
-const http = createServer();
+/** Railway's public edge always overwrites X-Real-IP. Any other proxy: set CLIENT_IP_HEADER (docs/Deployment.md). */
+const ipHeader = (process.env.CLIENT_IP_HEADER || (process.env.RAILWAY_ENVIRONMENT_ID ? "x-real-ip" : "")).toLowerCase() || undefined;
+const guard = createGuard({ header: ipHeader, enabled: !dev });
+
+const http = createServer({
+  headersTimeout: 20_000, // slow senders can't hold connections open
+  requestTimeout: 30_000,
+  keepAliveTimeout: 75_000, // longer than a proxy's, or it may reuse a connection we just closed (502)
+});
 const io = new Server(http, {
   path: "/realtime",
   serveClient: false,
@@ -18,7 +27,9 @@ const io = new Server(http, {
   destroyUpgrade: false, // other upgrades are handled below
   maxHttpBufferSize: 4096, // clients only listen; nothing large is ever sent to us
   perMessageDeflate: { threshold: 1024 },
+  allowRequest: (req, done) => done(null, guard.socket(req)),
 });
+io.engine.on("connection", (socket) => socket.on("close", guard.opened(socket.request)));
 globalThis.__restroIo = io; // instrumentation picks it up inside the Next.js bundle
 
 // Next.js starts listening for its own sockets (hot reload) only after the first page request. One that
@@ -33,7 +44,17 @@ await app.prepare();
 // Both added after Socket.IO, which answers /realtime itself.
 const ours = (url = "") => url.startsWith("/realtime/");
 http.on("request", (req, res) => {
-  if (!ours(req.url)) void handle(req, res);
+  if (ours(req.url)) return;
+  const refused = guard.request(req);
+  if (refused) {
+    res.writeHead(refused, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", Connection: "close", ...(refused === 429 ? { "Retry-After": "10" } : {}) });
+    return res.end(refused === 429 ? "Too many requests. Please wait a few seconds and reload." : "That is too large.");
+  }
+  handle(req, res).catch((err) => {
+    console.error("request failed", err);
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  });
 });
 http.on("upgrade", (req, socket, head) => {
   if (ours(req.url)) return;
@@ -42,8 +63,10 @@ http.on("upgrade", (req, socket, head) => {
 });
 http.listen(port, () => console.log(`> Restro on http://localhost:${port} (${dev ? "development" : "production"})`));
 
+// Deploys stop the old process with SIGTERM: finish what is running, then leave. Browsers reconnect to the new one.
 for (const signal of ["SIGINT", "SIGTERM"])
   process.once(signal, () => {
-    io.close(); // also closes the HTTP server; browsers reconnect to the next instance
-    setTimeout(() => process.exit(0), 3000).unref();
+    setTimeout(() => process.exit(0), 10_000).unref();
+    void io.close(() => process.exit(0)); // also closes the HTTP server once open requests are answered
+    setInterval(() => http.closeIdleConnections(), 200).unref(); // proxies keep theirs open otherwise
   });

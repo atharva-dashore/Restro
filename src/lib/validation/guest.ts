@@ -1,7 +1,7 @@
 import { z } from "zod";
+import { MAX_LINE_QTY } from "@/lib/orders";
 
-export const MAX_ORDER_LINES = 30;
-export const MAX_LINE_QTY = 20;
+const MAX_ORDER_LINES = 30;
 
 export const guestNameSchema = z.object({
   name: z.string().trim().min(1, "Enter your name so staff know whose order it is.").max(40, "Keep it under 40 characters."),

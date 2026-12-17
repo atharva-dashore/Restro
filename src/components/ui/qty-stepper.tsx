@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { cn } from "@/lib/cn";
-
-export const MAX_QTY = 50; // matches the order_items quantity check
+import { MAX_LINE_QTY } from "@/lib/orders";
 
 /**
  * "Add" until the item is in the order, then the gold stepper. Gold is
@@ -74,8 +73,8 @@ export function QtyStepper({
       <button
         type="button"
         className={step}
-        onClick={() => onChange(Math.min(MAX_QTY, value + 1))}
-        disabled={value >= MAX_QTY}
+        onClick={() => onChange(Math.min(MAX_LINE_QTY, value + 1))}
+        disabled={value >= MAX_LINE_QTY}
         aria-label={`Add one more ${itemName}`}
       >
         <Plus strokeWidth={2.5} />

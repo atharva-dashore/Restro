@@ -51,7 +51,7 @@ export async function updateTableAction(slug: string, id: string, _prev: FormSta
 export async function setTableActiveAction(slug: string, id: string, isActive: boolean) {
   const a = await staffFor(slug);
   if (!a || !uuid.safeParse(id).success) return;
-  await tables.updateTable(systemDb, a, id, { isActive });
+  await tables.updateTable(systemDb, a, id, { isActive: isActive === true });
   await done(a.restaurantId);
 }
 

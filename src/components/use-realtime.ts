@@ -39,6 +39,7 @@ export function useRealtime<T>({ slug, event, enabled = true, onData, onDenied, 
       if (!stopped && !socket.connected) timer = setTimeout(poll, BACKUP_EVERY_MS);
     };
     const down = () => {
+      if (stopped) return; // our own goodbye also ends up here
       setConnected(false);
       timer ??= setTimeout(poll, BACKUP_AFTER_MS);
     };

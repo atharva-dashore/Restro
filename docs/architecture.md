@@ -79,6 +79,17 @@ The board first asked the server every 4 s, because serverless hosting has no lo
 - **Consequence for hosting**: the app needs a host that keeps a process running (Railway, Render, Fly.io or a VPS), in the same region as the database. Vercel Functions support WebSockets, but end connections at the function's time limit and share no memory, so this design doesn't fit there.
 - **Alternatives**: SSE (one-way is enough, but no rooms or reconnect handling built in); Ably/Pusher/Supabase Realtime (another account and auth model); plain `ws` (we would rebuild rooms, heartbeats and reconnects).
 
+### ADR-022 — Ready for the public internet (2026-12-17)
+- **Context**: first deployment. An audit of sign-in, access rules, limits, data safety and load.
+- **Guard in front of everything** (`server/guard.mjs`): sets the visitor's address itself, limits floods per address (pages and sockets), caps request bodies at 256 KB and closes slow connections. In memory, because it must cost nothing under attack. The finer limits stay in Postgres (ADR-016).
+- **The visitor's address** used to be the first entry of `X-Forwarded-For`, which anyone can make up, so limits could be dodged. Now only the header named in `CLIENT_IP_HEADER` counts, and the app reads the address from our own server.
+- **Limits fit a restaurant**: everyone on its Wi-Fi shares one address. Starting a visit allows 120 per address, with 30 per table; orders are limited per visit and per table.
+- **Sign-in** is limited per address (10 a minute) and per email (10 in 15 minutes). Someone can therefore block an email's new sign-ins for a while; devices already signed in are not affected. Common passwords are refused.
+- **Team**: owner changes take a lock, so two owners can't remove each other at once. Losing ownership or access cancels the invites that person made.
+- **Headers**: content policy, no framing, HTTPS only, and no links passed to other sites (table and invite links hold secrets). Inline scripts stay allowed in the policy: nonces would force every page to render per request.
+- **Database**: queries stop after 15 s; 20 connections; migrations run before each deploy, under a lock, without development packages.
+- **Alternatives**: Cloudflare in front (good later; one more service and it changes how addresses arrive), Redis limits (another service), CAPTCHA at sign-up (add if abuse shows up).
+
 ### ADR-021 — Back to the original Spot-ink design of phase 6 (2026-12-16)
 - **Context**: the owner rejected three later versions (table tiles, an Apple-like look, a menu-style floor) and asked for a complete return to the design as it stood at the end of phase 6.
 - **Decision**: all screens use the phase 6 source again: one "Live orders" page with calls, three columns and open tables, text tabs, light only. The Kitchen page, dark mode, tab bar and state colours are removed.

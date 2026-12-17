@@ -8,7 +8,7 @@ import { fieldErrors, type FormState } from "@/lib/validation/restaurant";
 import { clientIp, guestFor, tableByToken } from "@/server/guest-context";
 import { GUEST_COOKIE, guestClaims, guestCookieOptions } from "@/server/guest-cookie";
 import { announce } from "@/server/live/hub";
-import { hit, LIMITS } from "@/server/rate-limit";
+import { hit, LIMITS, type Limit } from "@/server/rate-limit";
 import * as guest from "@/server/services/guest";
 
 /**
@@ -19,6 +19,8 @@ import * as guest from "@/server/services/guest";
 const SLOW_DOWN = "Too many tries. Please wait a minute and try again.";
 const ENDED = "Your visit has ended. Scan the QR code on your table again.";
 
+const allowed = async (...checks: [key: string, limit: Limit][]) => (await Promise.all(checks.map(([key, limit]) => hit(systemDb, key, limit)))).every(Boolean);
+
 export async function startVisitAction(slug: string, token: string, _prev: FormState, fd: FormData): Promise<FormState> {
   const values = { name: String(fd.get("name") ?? "") };
   const parsed = guestNameSchema.safeParse(values);
@@ -26,7 +28,7 @@ export async function startVisitAction(slug: string, token: string, _prev: FormS
   const ctx = await tableByToken(token);
   if (!ctx || ctx.restaurant.slug !== slug) return { message: "This QR code isn’t working. Please ask a staff member.", values };
   if (!ctx.restaurant.active || !ctx.table.active) return { message: "This table isn’t taking orders right now. Please ask a staff member.", values };
-  if (!(await hit(systemDb, `start:${await clientIp()}`, LIMITS.startSession))) return { message: SLOW_DOWN, values };
+  if (!(await allowed([`start:${await clientIp()}`, LIMITS.startSession], [`start-table:${ctx.table.id}`, LIMITS.tableSessions]))) return { message: SLOW_DOWN, values };
 
   const sessionId = await guest.startGuestSession(systemDb, ctx.restaurant.id, ctx.table.id, parsed.data.name);
   await announce(ctx.restaurant.id, {
@@ -45,7 +47,7 @@ export async function placeOrderAction(slug: string, token: string, raw: unknown
   if (!at) return { ok: false, message: ENDED, ended: true };
   const parsed = placeOrderSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: "Something in your order didn’t look right. Please try again." };
-  if (!(await hit(systemDb, `order:${at.guest.sessionId}`, LIMITS.order))) return { ok: false, message: SLOW_DOWN };
+  if (!(await allowed([`order:${at.guest.sessionId}`, LIMITS.order], [`order-table:${at.guest.tableId}`, LIMITS.tableOrders]))) return { ok: false, message: SLOW_DOWN };
 
   const r = await guest.placeOrder(systemDb, at.guest, parsed.data);
   if (r.ok) {

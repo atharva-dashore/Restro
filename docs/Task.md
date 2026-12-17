@@ -93,14 +93,20 @@
 - [ ] Try it on a real phone and a counter tablet
 
 ## Phase 7 — Hardening and launch
-- [ ] Upstash rate limits on guest actions
+- [x] Security and load review before launch (ADR-022, 2026-12-17)
+- [x] Flood, sign-in and guest limits (Postgres and memory; Upstash not needed)
+- [x] Deployment guide, production migrations, clean shutdown
+- [ ] Deploy to Railway, Singapore, and go through the checks in `docs/Deployment.md`
+- [ ] Development database branch, so testing never touches live orders
+- [ ] Password reset by email (before inviting more restaurants)
+- [ ] Privacy notice for guests (names and visits are stored)
 - [ ] PWA, i18n readiness, audit log writes, legal pages
 - [ ] Sentry, k6 load test (including many open sockets), deploy app + database in Singapore
 
 ## Discovered
-- [ ] Menu import from a document like `public/SampleMenu.md` (owner onboarding speed-up)
+- [ ] Menu import from a document like `docs/samples/SampleMenu.md` (owner onboarding speed-up)
 - [ ] Item add-ons/modifiers (extra cheese) — roadmap
 
 ## Repository
 - [x] Code on GitHub, commit "MVP" (2026-12-16)
-- [ ] Replace the default README with one for this project
+- [x] Replace the default README with one for this project

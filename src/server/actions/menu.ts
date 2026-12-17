@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
 import { systemDb } from "@/db/client";
-import { categorySchema, itemSchema } from "@/lib/validation/menu";
+import { categorySchema, itemSchema, MAX_CATEGORIES, MAX_ITEMS } from "@/lib/validation/menu";
 import { fieldErrors, type FormState } from "@/lib/validation/restaurant";
 import * as menu from "@/server/services/menu";
 import { authorize } from "@/server/session";
@@ -34,7 +34,7 @@ export async function createCategoryAction(slug: string, _prev: FormState, fd: F
   if (!s) return DENIED;
   const parsed = categorySchema.safeParse(formValues(fd));
   if (!parsed.success) return { errors: fieldErrors(parsed.error), values: formValues(fd) };
-  await menu.createCategory(systemDb, s.actor, parsed.data.name);
+  if (!(await menu.createCategory(systemDb, s.actor, parsed.data.name))) return { message: `A menu can have up to ${MAX_CATEGORIES} categories.`, values: formValues(fd) };
   done(s.actor.restaurantId);
   return { ok: true };
 }
@@ -52,14 +52,14 @@ export async function renameCategoryAction(slug: string, id: string, _prev: Form
 export async function setCategoryVisibleAction(slug: string, id: string, isActive: boolean) {
   const s = await staffFor(slug);
   if (!s || !uuid.safeParse(id).success) return;
-  await menu.updateCategory(systemDb, s.actor, id, { isActive });
+  await menu.updateCategory(systemDb, s.actor, id, { isActive: isActive === true });
   done(s.actor.restaurantId);
 }
 
 export async function moveCategoryAction(slug: string, id: string, direction: "up" | "down") {
   const s = await staffFor(slug);
   if (!s || !uuid.safeParse(id).success) return;
-  await menu.moveCategory(systemDb, s.actor, id, direction);
+  await menu.moveCategory(systemDb, s.actor, id, direction === "up" ? "up" : "down");
   done(s.actor.restaurantId);
 }
 
@@ -73,14 +73,14 @@ export async function deleteCategoryAction(slug: string, id: string) {
 export async function setItemAvailableAction(slug: string, id: string, isAvailable: boolean) {
   const s = await staffFor(slug);
   if (!s || !uuid.safeParse(id).success) return;
-  await menu.setItemAvailability(systemDb, s.actor, id, isAvailable);
+  await menu.setItemAvailability(systemDb, s.actor, id, isAvailable === true);
   done(s.actor.restaurantId);
 }
 
 export async function moveItemAction(slug: string, id: string, direction: "up" | "down") {
   const s = await staffFor(slug);
   if (!s || !uuid.safeParse(id).success) return;
-  await menu.moveItem(systemDb, s.actor, id, direction);
+  await menu.moveItem(systemDb, s.actor, id, direction === "up" ? "up" : "down");
   done(s.actor.restaurantId);
 }
 
@@ -127,6 +127,7 @@ export async function saveItemAction(slug: string, itemId: string | null, _prev:
     // Composite FK: the category isn't this restaurant's (stale page or tampering).
     return { message: "That category no longer exists. Reload the page and try again.", values: formValues(fd) };
   }
+  if (id === menu.MENU_FULL) return { message: `A menu can have up to ${MAX_ITEMS} items.`, values: formValues(fd) };
   if (!id) return { message: "This item no longer exists.", values: formValues(fd) };
   updateTag(menuTag(s.actor.restaurantId));
   redirect(`/dashboard/${slug}/menu#item-${id}`);

@@ -57,7 +57,7 @@ describe("item schema", () => {
 describe("menu services", () => {
   it("creates categories in order and items with sizes", async () => {
     const before = await menu.getMenu(db, A.restaurantId);
-    const catId = await menu.createCategory(db, A, "Shakes");
+    const catId = (await menu.createCategory(db, A, "Shakes"))!;
     const id = await menu.saveItem(
       db,
       A,
@@ -72,7 +72,7 @@ describe("menu services", () => {
   });
 
   it("editing sizes keeps ids of kept sizes and removes dropped ones", async () => {
-    const catId = await menu.createCategory(db, A, "Pizza");
+    const catId = (await menu.createCategory(db, A, "Pizza"))!;
     const id = (await menu.saveItem(db, A, item(catId, { name: "Margherita", hasVariants: true, variants: [{ name: "Half", priceMinor: "150" }, { name: "Full", priceMinor: "250" }, { name: "Family", priceMinor: "400" }] })))!;
     const first = (await menu.getItem(db, A.restaurantId, id))!;
     const half = first.variants[0];
@@ -89,7 +89,7 @@ describe("menu services", () => {
   });
 
   it("another restaurant can't edit, hide, move or delete my items or categories", async () => {
-    const catId = await menu.createCategory(db, A, "Private");
+    const catId = (await menu.createCategory(db, A, "Private"))!;
     const id = (await menu.saveItem(db, A, item(catId, { name: "Secret Dish" })))!;
     expect(await menu.saveItem(db, B, item(catId, { name: "Hijacked" }), id)).toBeNull();
     expect(await menu.setItemAvailability(db, B, id, false)).toBe(false);
@@ -104,8 +104,8 @@ describe("menu services", () => {
   });
 
   it("moves categories and items, marks sold out, deletes with cascade, and audits", async () => {
-    const x = await menu.createCategory(db, A, "X-cat");
-    const y = await menu.createCategory(db, A, "Y-cat");
+    const x = (await menu.createCategory(db, A, "X-cat"))!;
+    const y = (await menu.createCategory(db, A, "Y-cat"))!;
     expect(await menu.moveCategory(db, A, y, "up")).toBe(true);
     const names = (await menu.getMenu(db, A.restaurantId)).map((c) => c.name);
     expect(names.indexOf("Y-cat")).toBe(names.indexOf("X-cat") - 1);

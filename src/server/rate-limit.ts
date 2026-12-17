@@ -7,10 +7,13 @@ export type Limit = { limit: number; windowMs: number };
 
 /** Presets for guest endpoints. Generous for a real table, tight for scripts. */
 export const LIMITS = {
-  startSession: { limit: 12, windowMs: 10 * 60_000 }, // per IP
+  startSession: { limit: 120, windowMs: 10 * 60_000 }, // per address: a whole restaurant can share one Wi-Fi
+  tableSessions: { limit: 30, windowMs: 10 * 60_000 }, // per table, whatever the address
   order: { limit: 12, windowMs: 10 * 60_000 }, // per guest visit
+  tableOrders: { limit: 40, windowMs: 10 * 60_000 }, // per table: new visits don't reset it
   call: { limit: 10, windowMs: 10 * 60_000 }, // per guest visit
   feedback: { limit: 5, windowMs: 10 * 60_000 }, // per guest visit
+  signIn: { limit: 10, windowMs: 15 * 60_000 }, // per email, against guessing from many addresses
 } satisfies Record<string, Limit>;
 
 /**

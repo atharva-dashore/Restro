@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, eq, inArray, max, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, max, notInArray, sql } from "drizzle-orm";
 import { menuCategories, menuItems, menuItemVariants } from "@/db/schema";
 import { runInTenant, type AnyDatabase, type TenantTx } from "@/db/tenant";
-import type { ItemInput } from "@/lib/validation/menu";
+import { MAX_CATEGORIES, MAX_ITEMS, type ItemInput } from "@/lib/validation/menu";
 import { audit } from "@/server/audit";
 
 /**
@@ -57,13 +57,17 @@ export async function getMenu(db: AnyDatabase, restaurantId: string): Promise<Me
   });
 }
 
+export const MENU_FULL = "full";
+
 type Actor = { restaurantId: string; userId: string };
 const log = (tx: TenantTx, a: Actor, action: string, entity: string, entityId?: string, meta?: Record<string, unknown>) =>
   audit(tx, { restaurantId: a.restaurantId, actorUserId: a.userId, action, entity, entityId, meta });
 
+/** Null when the menu is full. */
 export async function createCategory(db: AnyDatabase, a: Actor, name: string) {
   return runInTenant(db, a.restaurantId, async (tx) => {
-    const [{ top }] = await tx.select({ top: max(menuCategories.sortOrder) }).from(menuCategories);
+    const [{ top, n }] = await tx.select({ top: max(menuCategories.sortOrder), n: count() }).from(menuCategories);
+    if (n >= MAX_CATEGORIES) return null;
     const [c] = await tx
       .insert(menuCategories)
       .values({ restaurantId: a.restaurantId, name, sortOrder: (top ?? -1) + 1 })
@@ -136,6 +140,7 @@ export async function saveItem(db: AnyDatabase, a: Actor, input: ItemInput, item
       const rows = await tx.update(menuItems).set(fields).where(eq(menuItems.id, id)).returning({ id: menuItems.id });
       if (!rows.length) return null; // not this tenant's item
     } else {
+      if ((await tx.select({ n: count() }).from(menuItems))[0].n >= MAX_ITEMS) return MENU_FULL;
       const [{ top }] = await tx
         .select({ top: max(menuItems.sortOrder) })
         .from(menuItems)

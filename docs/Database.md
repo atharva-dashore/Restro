@@ -57,7 +57,9 @@ Postgres. Schema source of truth: `src/db/schema/*.ts`. Migrations: `drizzle/` (
 - `0005_request_limits.sql` — `request_limits` (key pk, window_start, count) for guest rate limits; not tenant data, no RLS (systemDb only).
 - `0003_invitations.sql` — invitations table. `0004_invitations_rls.sql` — custom: its policy and grants.
 - `0006_live_board.sql` — indexes `guest_sessions_open_idx`, `orders_table_idx`.
-- Workflow: edit schema → `npm run db:generate` → review the SQL → `npm run db:migrate` (uses `DATABASE_URL_DIRECT`).
+- Workflow: edit schema → `npm run db:generate` → review the SQL → `npm run db:migrate` (`scripts/db-migrate.ts`: direct host, one at a time under a lock; also runs before each deploy).
+- Keep migrations additive, so the previous version still works if a deploy is undone.
+- Queries inside `runInTenant` stop after 15 s. Expired counters and sign-ins are deleted daily (`src/server/housekeeping.ts`).
 - 2026-12-14: Migrations regenerated from scratch to add variants before any database existed. From now on, migrations are append-only.
 
 ## Environments

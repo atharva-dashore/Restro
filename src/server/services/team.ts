@@ -65,15 +65,21 @@ export async function revokeInvite(db: AnyDatabase, a: Actor, id: string, now = 
 type MemberChange = { ok: true } | { ok: false; reason: "not_found" | "self" | "last_owner" };
 
 async function guardMember(tx: TenantTx, a: Actor, membershipId: string, losesOwner: boolean): Promise<Extract<MemberChange, { ok: false }> | { ok: true; role: Role; userId: string }> {
+  // Locks the owners first: two owners removing each other at the same moment must not leave none.
+  const owners = await tx.select({ id: memberships.id }).from(memberships).where(eq(memberships.role, "owner")).orderBy(memberships.id).for("update");
   const [m] = await tx.select({ role: memberships.role, userId: memberships.userId }).from(memberships).where(eq(memberships.id, membershipId));
   if (!m) return { ok: false, reason: "not_found" };
   if (m.userId === a.userId) return { ok: false, reason: "self" };
-  if (m.role === "owner" && losesOwner) {
-    const [{ n }] = await tx.select({ n: count() }).from(memberships).where(eq(memberships.role, "owner"));
-    if (n <= 1) return { ok: false, reason: "last_owner" };
-  }
+  if (m.role === "owner" && losesOwner && owners.length <= 1) return { ok: false, reason: "last_owner" };
   return { ok: true, ...m };
 }
+
+/** Links a person made stop working when they lose the right to invite, so they can't let themselves back in. */
+const cancelInvitesBy = (tx: TenantTx, userId: string) =>
+  tx
+    .update(invitations)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(invitations.createdBy, userId), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)));
 
 /** Owners change others' roles. Never your own, never removing the last owner. */
 export async function changeRole(db: AnyDatabase, a: Actor, membershipId: string, role: Role): Promise<MemberChange> {
@@ -81,6 +87,7 @@ export async function changeRole(db: AnyDatabase, a: Actor, membershipId: string
     const g = await guardMember(tx, a, membershipId, role !== "owner");
     if (!g.ok) return g;
     await tx.update(memberships).set({ role }).where(eq(memberships.id, membershipId));
+    if (role !== "owner") await cancelInvitesBy(tx, g.userId);
     await audit(tx, { restaurantId: a.restaurantId, actorUserId: a.userId, action: "team.role_change", entity: "membership", entityId: membershipId, meta: { role } });
     return { ok: true };
   });
@@ -91,6 +98,7 @@ export async function removeMember(db: AnyDatabase, a: Actor, membershipId: stri
     const g = await guardMember(tx, a, membershipId, true);
     if (!g.ok) return g;
     await tx.delete(memberships).where(eq(memberships.id, membershipId));
+    await cancelInvitesBy(tx, g.userId);
     await audit(tx, { restaurantId: a.restaurantId, actorUserId: a.userId, action: "team.remove", entity: "membership", entityId: membershipId });
     return { ok: true, userId: g.userId };
   });

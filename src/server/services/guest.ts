@@ -16,7 +16,8 @@ import { runInTenant, type AnyDatabase, type TenantTx } from "@/db/tenant";
 import type { OrderStatus } from "@/components/ui/status-track";
 import type { LiveCall, LiveOrder } from "@/lib/live-state";
 import type { Diet } from "@/components/ui/diet-mark";
-import { MAX_LINE_QTY, type PlaceOrderInput } from "@/lib/validation/guest";
+import { MAX_LINE_QTY } from "@/lib/orders";
+import type { PlaceOrderInput } from "@/lib/validation/guest";
 
 /* ------------------------------------------------------------------ QR */
 
@@ -155,9 +156,8 @@ export type GuestState = { name: string; ended: boolean; orders: GuestOrder[]; c
  */
 export async function getGuestState(db: AnyDatabase, g: Guest): Promise<GuestState | null> {
   return runInTenant(db, g.restaurantId, async (tx) => {
-    const [session] = await anySession(tx, g);
-    if (!session) return null;
-    const [list, calls, fb] = await Promise.all([
+    const [[session], list, calls, fb] = await Promise.all([
+      anySession(tx, g),
       ordersFor(tx, g.sessionId),
       tx
         .select({ id: serviceRequests.id })
@@ -166,6 +166,7 @@ export async function getGuestState(db: AnyDatabase, g: Guest): Promise<GuestSta
         .limit(1),
       tx.select({ id: feedback.id }).from(feedback).where(eq(feedback.guestSessionId, g.sessionId)).limit(1),
     ]);
+    if (!session) return null;
     return { name: session.name, ended: session.endedAt !== null, orders: list, callOpen: calls.length > 0, feedbackGiven: fb.length > 0 };
   });
 }

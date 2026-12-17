@@ -94,3 +94,20 @@ describe("roles", () => {
     expect(await team.removeMember(db, other, members[0].membershipId)).toEqual({ ok: false, reason: "not_found" });
   });
 });
+
+describe("losing access", () => {
+  it("cancels the open invites of someone who is removed or no longer an owner", async () => {
+    const second = await makeUser(db, "Second Owner");
+    const join = await team.createInvite(db, { restaurantId: rid, userId: owner.id }, "owner");
+    if (!join.ok) throw new Error("invite");
+    await team.acceptInvite(db, second.id, join.token);
+    const backdoor = await team.createInvite(db, { restaurantId: rid, userId: second.id }, "owner");
+    const mine = await team.createInvite(db, { restaurantId: rid, userId: owner.id }, "staff");
+    if (!backdoor.ok || !mine.ok) throw new Error("invite");
+
+    const [m] = await db.select().from(s.memberships).where(eq(s.memberships.userId, second.id));
+    expect(await team.changeRole(db, { restaurantId: rid, userId: owner.id }, m.id, "staff")).toEqual({ ok: true });
+    expect(await team.acceptInvite(db, second.id, backdoor.token)).toEqual({ ok: false, reason: "revoked" });
+    expect(await team.lookupInvite(db, mine.token)).toMatchObject({ ok: true });
+  });
+});

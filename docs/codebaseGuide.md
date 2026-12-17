@@ -2,6 +2,8 @@
 
 ## Layout
 ```
+server.mjs             Opens the port: Next.js + Socket.IO, clean shutdown
+server/guard.mjs       First defence: visitor address, flood limits, body size (ADR-022)
 src/
   app/                 Next.js routes (App Router). Route groups planned: (guest) (staff) (auth) (marketing)
   db/
@@ -17,7 +19,7 @@ src/
     actions/           Server Actions — thin: auth → Zod → service → cache tags/refresh
     services/          DB logic taking a db param, run in runInTenant; unit-tested on PGlite
     queries/           Read helpers for pages (e.g. setup counts)
-    audit.ts, qr.ts, tags.ts
+    audit.ts, qr.ts, tags.ts, housekeeping.ts (daily clean-up)
   components/guest/    Guest app (menu + cart + status), welcome and goodbye screens, feedback, sessionStorage cart store
   app/r/[slug]/t/[token]/   The QR page.   app/api/guest/state/   Status backup
   server/guest-context.ts   Cached QR + menu reads, cookie → guest, client IP
@@ -37,6 +39,7 @@ src/
 drizzle/               SQL migrations (0000 generated, 0001 custom RLS) + meta
 scripts/seed.ts        `npm run db:seed`, the demo tenant (refuses to run in production)
 scripts/db-check.ts    `npm run db:check`, the live isolation smoke test
+scripts/db-migrate.ts  `npm run db:migrate`; runs on plain Node, so no dev packages and `.ts` in its imports
 scripts/db-url.ts      Tooling DB URL (direct host for migrations)
 src/app/api/health/    Readiness probe
 tests/                 Vitest; helpers/pglite.ts creates a migrated in-memory Postgres
@@ -44,6 +47,8 @@ docs/                  The documentation set (keep current — see CLAUDE.md)
 ```
 
 ## Patterns
+- **Visitor address**: only `clientIp()`. Never read `X-Forwarded-For`.
+- **New public action**: add a limit to `LIMITS` and think of 100 phones behind one address.
 - **Tenant access**: `await withTenant(restaurantId, async (tx) => tx.select()...)`. Pass `tx` into repository functions; never create nested transactions.
 - **Identity first**: derive `restaurantId` from the session or a verified cookie, never from input.
 - **Server-only modules** import `"server-only"` so a client import fails the build.

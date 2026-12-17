@@ -8,6 +8,9 @@ import type { OrderStatus } from "@/components/ui/status-track";
  */
 export type Stage = "placed" | "preparing" | "ready" | "served";
 
+/** Most of one dish in one order: the stepper stops here and the server refuses more. */
+export const MAX_LINE_QTY = 20;
+
 const FLOW: readonly Stage[] = ["placed", "preparing", "ready", "served"];
 
 /** Accepted but not served yet. */
