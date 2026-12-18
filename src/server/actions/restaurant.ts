@@ -6,6 +6,7 @@ import { systemDb } from "@/db/client";
 import { createRestaurantSchema, fieldErrors, restaurantProfileSchema, type FormState } from "@/lib/validation/restaurant";
 import { createRestaurantForUser, updateRestaurantProfile } from "@/server/services/restaurants";
 import { authorize, requireUser } from "@/server/session";
+import { sectionChanged } from "@/server/live/sections";
 import { restaurantTag } from "@/server/tags";
 import { formValues } from "./form-values";
 
@@ -34,7 +35,10 @@ export async function updateRestaurant(slug: string, _prev: FormState, fd: FormD
   const parsed = restaurantProfileSchema.safeParse(values);
   if (!parsed.success) return { errors: fieldErrors(parsed.error), values };
 
-  await updateRestaurantProfile(systemDb, ctx.restaurant.id, ctx.user.id, parsed.data);
+  const seen = fd.get("seen");
+  const r = await updateRestaurantProfile(systemDb, ctx.restaurant.id, ctx.user.id, parsed.data, typeof seen === "string" && seen ? seen : undefined);
+  if (r) return { message: "Someone else changed these details while you were editing. Save again to replace their version with yours.", values: { ...values, seen: r.changedTo } };
   updateTag(restaurantTag(ctx.restaurant.id)); // guest pages show the new name/colour at once
+  await sectionChanged("restaurant", ctx.restaurant.id); // open dashboards
   return { ok: true, message: "Saved.", values };
 }

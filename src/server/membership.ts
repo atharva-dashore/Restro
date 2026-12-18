@@ -1,20 +1,9 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { systemDb } from "@/db/client";
+import { profileColumns } from "@/server/services/restaurants";
 import { memberships, restaurants } from "@/db/schema";
 
-const profileColumns = {
-  id: restaurants.id,
-  slug: restaurants.slug,
-  name: restaurants.name,
-  locality: restaurants.locality,
-  address: restaurants.address,
-  phone: restaurants.phone,
-  accentColor: restaurants.accentColor,
-  logoUrl: restaurants.logoUrl,
-  timezone: restaurants.timezone,
-  status: restaurants.status,
-};
 
 /**
  * One person's membership of one restaurant, with its profile. Null = unknown slug,

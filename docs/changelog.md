@@ -2,6 +2,44 @@
 
 Newest first. Each entry: what changed and why.
 
+## 2026-12-18 — Guests see menu changes while the menu is open
+- **A guest's open menu now updates by itself** when staff mark a dish sold out or back, hide or show a category, or change a dish (about 1 s from the PC). Before, it changed only on reload, and an order with a sold-out dish was refused.
+- If the change touches the guest's cart (a dish sold out, gone or repriced), the bar above the cart says "The menu just changed. Please check your order." Sending stays blocked while a sold-out dish is in it, as before.
+- A phone that was asleep or offline gets the newest menu when it reconnects. No database query: the guest menu is built from the copy the dashboards already hold.
+- Changes guests can't see (in a hidden category) send them nothing.
+- The guest page and the pushes now build the guest menu in one shared place (`src/lib/guest-menu.ts`).
+- Looked into: the Team tab's "request" on its first click is the drop-down's arrow icon, an image written into the page's styles. The browser draws it locally; nothing goes to the server.
+
+## 2026-12-18 — Live orders opens at once too
+- **Live orders**: opens in about 5–11 ms instead of about 310 ms, with no server request. An order placed while staff are on another tab is already there when they come back. Every tab now opens from the live copy (ADR-023).
+- The setup checklist and its "steps left" reminder count dishes, tables and people from the tabs' live copies instead of asking the database. The Setup page opens the same way.
+- Fixed (found while testing, never released): the first copy of each tab was kept without its name, so connecting sent all tabs' data a second time.
+
+## 2026-12-18 — Tables, Team, Settings and Feedback open at once too
+- **All tabs except Live orders** now open in about 5–20 ms, with no server request (production build, database 90 ms away). Before: about 500 ms and "Loading" each time. They read the same live copy as Menu (ADR-023).
+- **Tables**: pausing, renaming, a new QR, adding and deleting a table show on every open dashboard by themselves. QR codes are drawn in the browser, so a change sends only the table list, not the pictures. A table's first order hides its Delete button at once.
+- **Team**: new and cancelled invites, role changes and removals show on every owner's screen; someone who accepts an invite appears straight away.
+- **Settings**: two people editing the details get the same protection as dishes: a warning, typing kept, and no silent overwrite. A new name also updates the header on every open dashboard.
+- **Feedback**: a guest's rating appears without reloading.
+- The four tabs show their outline instead of "Loading…" while the first copy arrives.
+- No extra database work while nobody changes anything: a copy is re-read only when a page opens and it is more than 10 minutes old.
+
+## 2026-12-17 — The Menu tab opens at once
+- **Menu**: opens in about 12 ms instead of about 530 ms, without asking the server (production build, database 90 ms away). Every open dashboard holds a live copy that the server replaces when someone saves (ADR-023). Adding and editing a dish open the same way.
+- Moving, hiding and switching dishes show at once; if saving fails, the screen goes back and says so.
+- **Two people on one dish**: the editor is warned, typing is kept, and a save no longer silently overwrites the other person's change.
+- One live connection for the whole dashboard instead of one per visit to Live orders.
+- **Open screens no longer ask the database every 5 minutes** whether the person still has access. Removal, a new role and signing out now end the connection at once; only the sign-in's end date is checked, from memory. The database can sleep in quiet times.
+- Fixed: deleting a dish from its edit page did nothing (a form inside a form).
+- Fixed: after a role change, that person's open screens kept the old buttons.
+- The first load shows the page's outline instead of "Loading…" (dashboard frame and Menu; other tabs follow).
+- Removed the default Next.js `favicon.ico`.
+
+## 2026-12-17 — Testing on a phone through a tunnel
+- Fixed: "Invalid Server Actions request" on every button when the site was opened through VS Code's port forwarding. The tunnel reports its own address as the site but rewrites the browser's `Origin` to localhost, so the cross-site check refused the request. While testing, localhost is now an accepted origin for actions, sign-in and sockets (`server/test-origins.mjs`). On a real domain nothing changes.
+- `private/` is ignored by git.
+- Checked: a guest visit, all staff pages and deleting a table through a simulated tunnel. Not checked: the real tunnel.
+
 ## 2026-12-17 — Ready for deployment
 ### Security
 - **Next.js 16.5.3**: includes the security fixes released on 15 December.

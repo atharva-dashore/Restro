@@ -77,10 +77,10 @@ describe("roles", () => {
     expect(await team.changeRole(db, a, me.membershipId, "staff")).toEqual({ ok: false, reason: "self" });
 
     const staff = members.find((m) => m.role === "staff")!;
-    expect(await team.changeRole(db, a, staff.membershipId, "manager")).toEqual({ ok: true });
+    expect(await team.changeRole(db, a, staff.membershipId, "manager")).toMatchObject({ ok: true, userId: staff.userId });
 
     // A second owner may not demote the only other... promote, then the first can't be removed by the last-owner rule.
-    expect(await team.changeRole(db, a, staff.membershipId, "owner")).toEqual({ ok: true });
+    expect(await team.changeRole(db, a, staff.membershipId, "owner")).toMatchObject({ ok: true });
     const coOwner = { restaurantId: rid, userId: staff.userId };
     expect(await team.removeMember(db, coOwner, me.membershipId)).toMatchObject({ ok: true }); // two owners → one can go
     const after = await team.getTeam(db, rid);
@@ -106,7 +106,7 @@ describe("losing access", () => {
     if (!backdoor.ok || !mine.ok) throw new Error("invite");
 
     const [m] = await db.select().from(s.memberships).where(eq(s.memberships.userId, second.id));
-    expect(await team.changeRole(db, { restaurantId: rid, userId: owner.id }, m.id, "staff")).toEqual({ ok: true });
+    expect(await team.changeRole(db, { restaurantId: rid, userId: owner.id }, m.id, "staff")).toMatchObject({ ok: true });
     expect(await team.acceptInvite(db, second.id, backdoor.token)).toEqual({ ok: false, reason: "revoked" });
     expect(await team.lookupInvite(db, mine.token)).toMatchObject({ ok: true });
   });

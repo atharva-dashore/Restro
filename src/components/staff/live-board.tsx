@@ -25,7 +25,6 @@ const CALL_LABEL: Record<string, string> = { waiter: "Waiter", water: "Water", f
 const NOTICE_MS = 7000;
 
 type Props = {
-  slug: string;
   initial: LiveSnapshot;
   moveOrders: (input: MoveOrdersInput) => Promise<LiveResponse>;
   answerCall: (callId: string) => Promise<LiveResponse>;
@@ -43,7 +42,7 @@ const age = (from: number, now: number) => {
 
 /** The service screen: who is calling, what to cook, what to carry, who is seated. */
 export function LiveBoard(p: Props) {
-  const live = useLiveBoard(p.slug, p.initial);
+  const live = useLiveBoard(p.initial);
   const { orders, calls } = live.board;
   const tables = live.board.tables.filter((t) => t.since !== null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -90,21 +89,6 @@ export function LiveBoard(p: Props) {
           {alerts.on ? "Sound is on" : "Turn on sound"}
         </Button>
       </header>
-
-      {live.signedOut || live.failing ? (
-        <p role="alert" className="mb-6 border-[1.5px] border-danger px-4 py-3 font-semibold text-danger">
-          {live.signedOut ? (
-            <>
-              You no longer have access, so this board has stopped.{" "}
-              <a href={`/dashboard/${p.slug}`} className="underline">
-                Sign in again
-              </a>
-            </>
-          ) : (
-            "Not connected. This board may be out of date. Trying again…"
-          )}
-        </p>
-      ) : null}
 
       {calls.length ? (
         <section aria-label="Table calls" className="mb-8">

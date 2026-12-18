@@ -1,3 +1,4 @@
+import { profileFingerprint } from "@/lib/fingerprint";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "@/db/schema";
@@ -70,6 +71,20 @@ describe("updateRestaurantProfile", () => {
     expect(rows[0].name).toBe("Esha B");
     const [renamed] = await db.select().from(s.restaurants).where(eq(s.restaurants.id, a.id));
     expect(renamed).toMatchObject({ name: "Esha Renamed", address: "12 MG Road", accentColor: null });
+  });
+
+  it("doesn't overwrite details someone else changed while they were being edited", async () => {
+    const u = await makeUser(db, "Gita");
+    const r = await createRestaurantForUser(db, u.id, input("gita-cafe", "Gita Cafe"));
+    if (!r.ok) throw new Error("setup");
+    const base = { locality: null, address: null, phone: null, accentColor: null };
+    const opened = profileFingerprint({ name: "Gita Cafe", ...base });
+    await updateRestaurantProfile(db, r.id, u.id, { name: "Gita's", ...base }); // a colleague, meanwhile
+    const clash = await updateRestaurantProfile(db, r.id, u.id, { name: "Gita Café", ...base }, opened);
+    expect(clash).toEqual({ changedTo: profileFingerprint({ name: "Gita's", ...base }) });
+    expect(await updateRestaurantProfile(db, r.id, u.id, { name: "Gita Café", ...base }, clash!.changedTo)).toBeNull();
+    const [now] = await db.select().from(s.restaurants).where(eq(s.restaurants.id, r.id));
+    expect(now.name).toBe("Gita Café");
   });
 
   it("the DB rejects a malformed colour even if validation were skipped", async () => {

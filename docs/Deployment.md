@@ -1,10 +1,18 @@
 # Deployment
 
+## Trying it on a phone first
+1. In VS Code's **Ports** tab, forward port 3000. To open it on a phone without signing in, set its visibility to Public, and set it back when you are done: anyone with the link can reach the site.
+2. Put the forwarded address in `.env.local` as `APP_URL` (no slash at the end) and restart `npm run dev`. QR codes and invite links use this address; with localhost they can't open on a phone.
+3. Put `APP_URL=http://localhost:3000` back afterwards. Never print QR codes made with a temporary address.
+
+This uses the database in `.env.local`, so what you order or delete is really saved there.
+
+
 One Node.js server that stays on, in **Singapore**, next to the database. Never run two copies yet (see Known issues). These steps use Railway; any host that keeps a Node process running works the same way.
 
 ## 1. Database (Neon)
-1. Keep the current database for the live site. Make a Neon **branch** for development and put its address in `.env.local`, so testing never touches real orders.
-2. Before the first real service, move Neon to a paid plan or watch its compute hours: the free plan stops when they run out.
+1. Keep the current database for the live site. Make a **separate Neon project** for development and put its address in `.env.local`, so testing never touches real orders. Not a branch: branches share the live project's free hours.
+2. Before the first real service, move Neon to a paid plan or watch its compute hours: on the free plan (100 a month, about 400 hours awake at the smallest size) the database stops until next month when they run out. It sleeps after 5 quiet minutes, so nothing should ask it regularly.
 3. Look up how far back your plan can restore, and try one restore into a new branch.
 
 ## 2. Server (Railway)
@@ -54,4 +62,4 @@ The server refuses to start if `APP_URL` is missing or not https, or if the exam
 - **Going back**: redeploy the previous version in Railway. Migrations only add things, so the older version keeps working; keep it that way.
 - **If a secret leaks**: make a new one, replace it in Railway, deploy. For the database, reset the password in Neon.
 - **Forgotten password**: there is no reset by email yet. The person needs a new account and a new invite.
-- **Switching a restaurant off**: set `status` to `suspended` in `restaurants`, then restart the server so cached pages follow.
+- **Switching a restaurant off**: set `status` to `suspended` in `restaurants`, then restart the server so cached pages and open dashboards follow.

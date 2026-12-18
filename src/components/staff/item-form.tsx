@@ -42,14 +42,19 @@ export function ItemForm({
   initial,
   cancelHref,
   deleteAction,
+  seen,
+  warning,
 }: {
   action: (p: FormState, fd: FormData) => Promise<FormState>;
   categories: { id: string; name: string }[];
   initial: ItemFormInitial;
   cancelHref: string;
   deleteAction?: () => Promise<void>;
+  /** Fingerprint of the dish this form was opened with; the server refuses to overwrite a newer one. */
+  seen?: string;
+  warning?: React.ReactNode;
 }) {
-  const [state, formAction] = useActionState(action, {});
+  const [state, formAction, saving] = useActionState(action, {});
   const [f, setF] = useState(initial);
   const [hasVariants, setHasVariants] = useState(initial.variants.length > 0);
   const [rows, setRows] = useState<Row[]>(
@@ -186,6 +191,12 @@ export function ItemForm({
         Available now (untick to show it as sold out)
       </label>
 
+      {seen === undefined ? null : <input type="hidden" name="seen" value={state.values?.seen ?? seen} />}
+      {warning && !saving && !state.message ? (
+        <div role="status" className="border-[1.5px] border-key bg-spot-wash px-4 py-3">
+          {warning}
+        </div>
+      ) : null}
       <FormMessage message={state.message} />
       <div className="flex flex-wrap items-center gap-3 border-t border-tone-2 pt-5">
         <SubmitButton pendingLabel="Saving…">Save item</SubmitButton>

@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, count, eq, inArray, max, notInArray, sql } from "drizzle-orm";
 import { menuCategories, menuItems, menuItemVariants } from "@/db/schema";
 import { runInTenant, type AnyDatabase, type TenantTx } from "@/db/tenant";
+import { itemFingerprint } from "@/lib/fingerprint";
 import { MAX_CATEGORIES, MAX_ITEMS, type ItemInput } from "@/lib/validation/menu";
 import { audit } from "@/server/audit";
 
@@ -131,12 +132,23 @@ export async function moveItem(db: AnyDatabase, a: Actor, id: string, direction:
 /**
  * Create or update an item and replace its sizes in one transaction.
  * Variants keep their ids when edited, so history and carts stay stable.
+ * `seen` is the fingerprint of the dish the editor started from: if the dish has changed
+ * since, nothing is saved and the current fingerprint comes back.
  */
-export async function saveItem(db: AnyDatabase, a: Actor, input: ItemInput, itemId?: string) {
+export async function saveItem(db: AnyDatabase, a: Actor, input: ItemInput, itemId?: string): Promise<string | null>;
+export async function saveItem(db: AnyDatabase, a: Actor, input: ItemInput, itemId?: string, seen?: string): Promise<string | null | { changedTo: string }>;
+export async function saveItem(db: AnyDatabase, a: Actor, input: ItemInput, itemId?: string, seen?: string) {
   return runInTenant(db, a.restaurantId, async (tx) => {
     const { variants, ...fields } = input;
     let id = itemId;
     if (id) {
+      if (seen !== undefined) {
+        await tx.select({ id: menuItems.id }).from(menuItems).where(eq(menuItems.id, id)).for("update"); // two saves at once take turns
+        const current = await readItem(tx, id);
+        if (!current) return null;
+        const changedTo = itemFingerprint(current);
+        if (changedTo !== seen) return { changedTo };
+      }
       const rows = await tx.update(menuItems).set(fields).where(eq(menuItems.id, id)).returning({ id: menuItems.id });
       if (!rows.length) return null; // not this tenant's item
     } else {
@@ -189,15 +201,15 @@ export async function deleteItem(db: AnyDatabase, a: Actor, id: string) {
   });
 }
 
-export async function getItem(db: AnyDatabase, restaurantId: string, id: string): Promise<MenuItem | null> {
-  return runInTenant(db, restaurantId, async (tx) => {
-    const [i] = await tx.select().from(menuItems).where(eq(menuItems.id, id));
-    if (!i) return null;
-    const vs = await tx
-      .select({ id: menuItemVariants.id, name: menuItemVariants.name, priceMinor: menuItemVariants.priceMinor })
-      .from(menuItemVariants)
-      .where(inArray(menuItemVariants.menuItemId, [id]))
-      .orderBy(asc(menuItemVariants.sortOrder));
-    return { id: i.id, categoryId: i.categoryId, name: i.name, description: i.description, diet: i.diet, priceMinor: i.priceMinor, isAvailable: i.isAvailable, variants: vs };
-  });
+export const getItem = (db: AnyDatabase, restaurantId: string, id: string) => runInTenant(db, restaurantId, (tx) => readItem(tx, id));
+
+async function readItem(tx: TenantTx, id: string): Promise<MenuItem | null> {
+  const [i] = await tx.select().from(menuItems).where(eq(menuItems.id, id));
+  if (!i) return null;
+  const vs = await tx
+    .select({ id: menuItemVariants.id, name: menuItemVariants.name, priceMinor: menuItemVariants.priceMinor })
+    .from(menuItemVariants)
+    .where(inArray(menuItemVariants.menuItemId, [id]))
+    .orderBy(asc(menuItemVariants.sortOrder));
+  return { id: i.id, categoryId: i.categoryId, name: i.name, description: i.description, diet: i.diet, priceMinor: i.priceMinor, isAvailable: i.isAvailable, variants: vs };
 }

@@ -10,6 +10,7 @@ import { hashToken } from "@/lib/tokens";
 import { tooCommon } from "@/lib/validation/password";
 import { hit, LIMITS } from "@/server/rate-limit";
 import { IP_HEADER } from "../../server/guard.mjs";
+import { testOrigins } from "../../server/test-origins.mjs";
 
 /**
  * Staff authentication (ADR-008). Identity lives in our Postgres via systemDb —
@@ -18,6 +19,7 @@ import { IP_HEADER } from "../../server/guard.mjs";
 export const auth = betterAuth({
   appName: "Restro",
   baseURL: env.APP_URL,
+  trustedOrigins: testOrigins(),
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(systemDb, {
     provider: "pg",

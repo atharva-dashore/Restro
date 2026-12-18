@@ -8,6 +8,7 @@ import { fieldErrors, type FormState } from "@/lib/validation/restaurant";
 import { clientIp, guestFor, tableByToken } from "@/server/guest-context";
 import { GUEST_COOKIE, guestClaims, guestCookieOptions } from "@/server/guest-cookie";
 import { announce } from "@/server/live/hub";
+import { sectionChanged, tableGotOrder } from "@/server/live/sections";
 import { hit, LIMITS, type Limit } from "@/server/rate-limit";
 import * as guest from "@/server/services/guest";
 
@@ -51,7 +52,7 @@ export async function placeOrderAction(slug: string, token: string, raw: unknown
 
   const r = await guest.placeOrder(systemDb, at.guest, parsed.data);
   if (r.ok) {
-    if (r.live) await announce(at.guest.restaurantId, { orders: [r.live] });
+    if (r.live) await Promise.all([announce(at.guest.restaurantId, { orders: [r.live] }), tableGotOrder(at.guest.restaurantId, at.guest.tableId)]);
     return { ok: true, order: r.order };
   }
   if (r.reason === "unavailable")
@@ -76,5 +77,7 @@ export async function feedbackAction(slug: string, token: string, raw: unknown):
   if (!parsed.success) return { ok: false, message: "Pick a rating from 1 to 5." };
   if (!(await hit(systemDb, `feedback:${at.guest.sessionId}`, LIMITS.feedback))) return { ok: false, message: SLOW_DOWN };
   const r = await guest.submitFeedback(systemDb, at.guest, parsed.data);
-  return r === "session" ? { ok: false, message: ENDED } : { ok: true };
+  if (r === "session") return { ok: false, message: ENDED };
+  if (r === "saved") await sectionChanged("feedback", at.guest.restaurantId);
+  return { ok: true };
 }

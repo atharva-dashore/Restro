@@ -1,10 +1,13 @@
 import "server-only";
 import { createClient } from "redis";
 import type { Change } from "@/lib/live-state";
+import type { SectionName } from "./sections";
 
 export type BusMessage =
   | { kind: "change"; restaurantId: string; change: Change }
   | { kind: "reload"; restaurantId: string }
+  | { kind: "section"; restaurantId: string; name: SectionName }
+  | { kind: "signout"; sessionId: string }
   | { kind: "drop"; restaurantId: string; userId: string };
 
 /** Carries live changes between server processes. With one server there is nothing to carry, so there is no bus. */

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { testOrigins } from "./server/test-origins.mjs";
 
 const dev = process.env.NODE_ENV === "development";
 const site = URL.canParse(process.env.APP_URL ?? "") ? new URL(process.env.APP_URL!) : null;
@@ -11,7 +12,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  `connect-src 'self'${dev ? " ws:" : https ? ` wss://${site!.host}` : ""}`, // older Safari doesn't count wss as 'self'
+  `connect-src 'self'${dev ? " ws: wss:" : https ? ` wss://${site!.host}` : ""}`, // older Safari doesn't count wss as 'self'
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -32,7 +33,8 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   poweredByHeader: false,
   images: { unoptimized: true }, // not used; closes the public image-resizing endpoint
-  experimental: { serverActions: { bodySizeLimit: "200kb" } },
+  allowedDevOrigins: site ? [site.hostname] : [], // live reload while developing through a tunnel
+  experimental: { serverActions: { bodySizeLimit: "200kb", allowedOrigins: testOrigins().map((o) => new URL(o).host) } },
   // Pages left open across a deploy reload instead of mixing old and new files.
   deploymentId: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 12),
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],

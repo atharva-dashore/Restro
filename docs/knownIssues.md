@@ -12,6 +12,11 @@
 - **Menu photos not supported yet.** `menu_items.image_url` exists; upload needs a storage choice.
 - **Anyone can sign up and create restaurants** (up to 10 each). Intended for a SaaS; if it gets abused, add email confirmation or a CAPTCHA.
 - **Someone with a photo of a table's QR code can order from elsewhere** until the table is closed or its QR code is renewed. Staff see each order before it's cooked, and limits per table apply.
+- **Changes made directly in Neon** reach open dashboards only after up to 10 minutes or a server restart. Use the app.
+- **Guests' open pages update only the menu.** A renamed restaurant, a new brand colour or a paused table reach a guest on reload; ordering at a paused table is refused with a clear message.
+- **A guest phone asleep during a menu change, then a server restart** keeps the older menu until the page is reloaded (the restarted server holds no copy to compare with). Orders with a sold-out dish are still refused.
+- **Managers receive open invites' role and expiry** in their copy of the team, though the tab only shows them to owners. Never the link itself.
+- **An invite that expires while the Team tab is open** stays listed until the tab is opened again.
 - **Many wrong passwords lock new sign-ins for that email for up to 15 minutes.** Signed-in devices keep working.
 - **Dev-tool advisories:** `npm audit` reports 4 moderate issues in an old esbuild under drizzle-kit. They affect only its development server, which we never run. The suggested fix downgrades drizzle-kit, so don't use `npm audit fix --force`.
 - **Status code on streamed 404s/redirects is 200.** Membership checks run inside `<Suspense>`, so "not found" and redirects happen after streaming starts (the page shows not-found, with noindex). Acceptable for the private staff area.

@@ -73,11 +73,41 @@ The board first asked the server every 4 s, because serverless hosting has no lo
   3. The new board goes to that restaurant's staff sockets, and each guest gets only their own visit.
 - **Orders are still saved when placed, not only when delivered.** The owner suggested storing only delivered orders. An order that exists only in memory or Redis can vanish in a crash or restart, with the guest waiting and the kitchen unaware. Also, numbering, double-send protection and bills rely on the database. So each order costs one write when placed and one per step; the repeated reads are what disappear.
 - **Staying correct**: every change carries the row's `updated_at` as a revision, so late or repeated messages can't undo newer ones. A change that refers to something unknown triggers a reload. So does a 10-minute safety refresh. A test compares memory with the database after every step.
-- **Security**: staff sockets need a session and a membership; guest sockets need the signed visit cookie. Other origins are refused. Access is re-checked every 5 minutes, and removing a member disconnects them. Clients can only listen: every change still goes through Server Actions.
+- **Security**: staff sockets need a session and a membership; guest sockets need the signed visit cookie. Other origins are refused. Removing a member, changing their role and signing out disconnect them at once; the sign-in's end date is checked from memory (until 2026-12-17 the database was asked every 5 minutes, which kept it awake). Clients can only listen: every change still goes through Server Actions.
 - **Backup**: if the socket is down for 3 s, the page polls every 8 s. Those requests are answered from memory too.
 - **Redis is optional**: one process needs no shared memory. With several, `REDIS_URL` relays changes between them. Redis as the main store was rejected: one more service to pay for, and slower than memory.
 - **Consequence for hosting**: the app needs a host that keeps a process running (Railway, Render, Fly.io or a VPS), in the same region as the database. Vercel Functions support WebSockets, but end connections at the function's time limit and share no memory, so this design doesn't fit there.
 - **Alternatives**: SSE (one-way is enough, but no rooms or reconnect handling built in); Ably/Pusher/Supabase Realtime (another account and auth model); plain `ws` (we would rebuild rooms, heartbeats and reconnects).
+
+### ADR-024 — Menu changes reach guests whose menu is open (2026-12-18)
+- **Context**: a guest's menu was fixed when the page loaded. A dish could sell out while they chose, and the order was refused only when they sent it.
+- **Decision**: guest phones join a `guests:{restaurant}` room on their existing socket. When the menu section changes (ADR-023), the server builds the guests' view from the copy it already re-read and sends it as a `menu` event. Not a second read: one database read per change, whoever is watching.
+- **One definition**: `toGuestMenu` (visible categories with dishes) is used by the guest page and the pushes, so the two can't disagree.
+- **Only when guests would notice**: each restaurant remembers the last view its guests were sent; a staff-only change sends nothing. The view is worked out once per change, not once per phone.
+- **Catching up**: the phone sends a short fingerprint of the menu it shows (`menuVersion`) when it connects and in its backup request. If the server holds a different copy, it sends it. With no copy kept, nothing is read: the phone's menu came from the same data.
+- **Cart**: lines are priced against the live menu, so prices and sold-out marks follow it. If a change touches the cart, the guest is told rather than having lines change unseen.
+- **Cost**: each menu change sends the whole guest menu to every open guest phone of that restaurant (tens of KB each). Accepted: changes are rare compared with how often menus are viewed, and a stale menu costs a refused order.
+- **Alternatives**: sending only the changed dish (smaller, but phones that missed one change drift); asking the server every so often (costly and late); leaving it (orders refused at the last step).
+
+### ADR-023 — Tabs open from a live copy, pushed on change (2026-12-17, Menu; 2026-12-18, every other tab)
+- **Context**: every tab click rendered on the server and read the database again: about five round trips in a row, 460 ms from the owner's PC, with "Loading" each time.
+- **Decision** (the owner's idea): load once, then send data only when it changes.
+  1. `sectionStore` keeps a restaurant's menu in server memory. Reads cost no query.
+  2. After a save commits, `sectionChanged` re-reads that section once and pushes all of it to the restaurant's dashboards.
+  3. `StaffLive`, above all tabs, holds the one socket and the copies. Tabs are client components that read them, so switching makes no request.
+- **The whole section, not single items**: a menu is small, and screens can't drift out of step.
+- **Staying correct**: one read at a time per restaurant, so a higher `seq` is always later data. On reconnect the browser says which versions it holds and gets only what differs. If sockets are blocked, the backup request carries the same versions. If a re-read fails, the copy is dropped, never served.
+- **Edits**: the form sends a fingerprint of the dish it was opened with; the server compares under a row lock and refuses to overwrite a newer one until the person saves again.
+- **Access**: pages no longer ask the server on every tab, so losing access must arrive by itself. Removal, role change and sign-out disconnect the socket; the screen is cleared or redrawn. Every change still checks permission in its Server Action.
+- **Five sections** (2026-12-18): `menu`, `tables`, `team`, `restaurant` (the profile) and `feedback`. Each write that changes one calls `sectionChanged` after commit: table actions, invite/role/remove/accept, the profile save, and a guest's rating.
+- **QR codes drawn in the browser** from the table's token and the public address (`src/lib/table-url.ts`, same `qrcode` options as the print sheet). Sending SVGs in the section would cost 2–4 KB per table on every change. The print sheet stays a server page.
+- **`hasOrders` without a re-read per order**: the Delete button hides once a table has orders. `tableGotOrder` re-reads the tables only when the kept copy says that table had none, so only a table's first order costs a query.
+- **The restaurant profile** comes from the sign-in check the page makes anyway (`primeRestaurant`), so it costs no query. The header name reads it, so a rename shows on every open dashboard.
+- **Times are numbers** (epoch ms) in sections, because the copy travels both as JSON (socket) and in the page.
+- **Who sees what**: the whole team receives every section, as the pages showed before. Invite details (role and expiry, never the link) are shown only to owners; managers receive them in the copy but the tab does not show them. Accepted because they already see the team list; a per-role section would add a second copy.
+- **Live orders** (2026-12-18): the board that comes with the page is passed down like the sections (`firstBoard`); the tab starts from the newest board this dashboard has seen. The setup counts come from the menu, tables and team copies, so the old cached count query is gone.
+- **Limits**: edits made directly in the database are seen after up to 10 minutes or a restart. Suspending a restaurant by hand needs a restart to end open dashboards.
+- **Alternatives**: a 30-second browser cache (rejected by the owner: others' changes show late); a full single-page app (large rewrite); a better loading screen only (just as slow).
 
 ### ADR-022 — Ready for the public internet (2026-12-17)
 - **Context**: first deployment. An audit of sign-in, access rules, limits, data safety and load.
@@ -86,6 +116,7 @@ The board first asked the server every 4 s, because serverless hosting has no lo
 - **Limits fit a restaurant**: everyone on its Wi-Fi shares one address. Starting a visit allows 120 per address, with 30 per table; orders are limited per visit and per table.
 - **Sign-in** is limited per address (10 a minute) and per email (10 in 15 minutes). Someone can therefore block an email's new sign-ins for a while; devices already signed in are not affected. Common passwords are refused.
 - **Team**: owner changes take a lock, so two owners can't remove each other at once. Losing ownership or access cancels the invites that person made.
+- **Testing through a tunnel**: localhost counts as an accepted origin only in development, or when `APP_URL` is localhost or a `devtunnels.ms` address (`server/test-origins.mjs`). Alternative: turning the cross-site check off, which would also weaken the live site.
 - **Headers**: content policy, no framing, HTTPS only, and no links passed to other sites (table and invite links hold secrets). Inline scripts stay allowed in the policy: nonces would force every page to render per request.
 - **Database**: queries stop after 15 s; 20 connections; migrations run before each deploy, under a lock, without development packages.
 - **Alternatives**: Cloudflare in front (good later; one more service and it changes how addresses arrive), Redis limits (another service), CAPTCHA at sign-up (add if abuse shows up).

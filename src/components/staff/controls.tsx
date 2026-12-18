@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import { LoaderCircle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -34,9 +34,10 @@ export function RowAction({ action, label, children }: { action: () => Promise<v
   );
 }
 
-/** Two-step delete: no browser dialog, and a slip of the thumb can't destroy data. */
+/** Two-step delete: no browser dialog, and a slip of the thumb can't destroy data. Not a <form>: it also sits inside the item form. */
 export function ConfirmDelete({ action, what, detail }: { action: () => Promise<void>; what: string; detail?: string }) {
   const [asking, setAsking] = useState(false);
+  const [deleting, start] = useTransition();
   if (!asking) {
     return (
       <button
@@ -51,22 +52,15 @@ export function ConfirmDelete({ action, what, detail }: { action: () => Promise<
     );
   }
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2" role="group" aria-label={`Confirm deleting ${what}`}>
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Confirm deleting ${what}`}>
       <span className="text-sm font-semibold text-danger">{detail ?? `Delete ${what}?`}</span>
-      <ConfirmButton />
+      <Button size="sm" variant="danger" loading={deleting} autoFocus onClick={() => start(action)}>
+        Delete
+      </Button>
       <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
         Keep
       </Button>
-    </form>
-  );
-}
-
-function ConfirmButton() {
-  const { pending } = useFormStatus();
-  return (
-    <Button type="submit" size="sm" variant="danger" loading={pending} autoFocus>
-      Delete
-    </Button>
+    </div>
   );
 }
 

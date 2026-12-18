@@ -8,6 +8,7 @@ import { addTablesSchema, MAX_TABLES, tableSchema } from "@/lib/validation/table
 import * as tables from "@/server/services/tables";
 import { authorize } from "@/server/session";
 import { announceReload } from "@/server/live/hub";
+import { sectionChanged } from "@/server/live/sections";
 import { tablesTag } from "@/server/tags";
 import { formValues } from "./form-values";
 
@@ -21,6 +22,7 @@ async function staffFor(slug: string) {
 async function done(restaurantId: string) {
   updateTag(tablesTag(restaurantId)); // guest QR resolution reads this
   await announceReload(restaurantId); // table names and order on the live board
+  await sectionChanged("tables", restaurantId);
   refresh();
 }
 

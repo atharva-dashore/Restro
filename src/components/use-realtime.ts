@@ -12,24 +12,26 @@ const RETRY_REFUSED_MS = 10_000;
  * current state on every connect, so nothing is missed across a reconnect. While the
  * socket is down (blocked network, restart), `backup` is called every few seconds instead.
  */
-export function useRealtime<T>({ slug, event, enabled = true, onData, onDenied, backup }: {
+export function useRealtime({ slug, have, enabled = true, onEvent, onDenied, backup }: {
   /** Staff: the restaurant. Guests leave it out; the visit cookie says who they are. */
   slug?: string;
-  event: "board" | "visit";
+  /** Versions this screen already holds, asked at every connect, so only what changed is sent. */
+  have?: () => Record<string, string>;
   enabled?: boolean;
-  onData: (data: T) => void;
+  onEvent: (name: string, data: unknown) => void;
   /** The server knows us and says no. The connection stays closed. */
   onDenied: () => void;
   backup: () => Promise<void>;
 }): { connected: boolean } {
   const [connected, setConnected] = useState(false);
-  const data = useEffectEvent(onData);
+  const received = useEffectEvent(onEvent);
+  const versions = useEffectEvent(() => have?.());
   const denied = useEffectEvent(onDenied);
   const fallback = useEffectEvent(backup);
 
   useEffect(() => {
     if (!enabled) return;
-    const socket = io({ path: "/realtime", transports: ["websocket"], auth: slug === undefined ? {} : { slug }, forceNew: true, reconnectionDelayMax: 10_000 });
+    const socket = io({ path: "/realtime", transports: ["websocket"], auth: (send) => send(slug === undefined ? { have: versions() } : { slug, have: versions() }), forceNew: true, reconnectionDelayMax: 10_000 });
     let timer: ReturnType<typeof setTimeout> | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
@@ -67,7 +69,7 @@ export function useRealtime<T>({ slug, event, enabled = true, onData, onDenied, 
       down();
       if (!socket.active) reconnectLater(RETRY_REFUSED_MS);
     });
-    socket.on(event, (d: T) => data(d));
+    socket.onAny((name: string, d: unknown) => received(name, d));
 
     const wake = () => {
       if (!document.hidden && !stopped && !socket.connected) socket.connect();
@@ -81,7 +83,7 @@ export function useRealtime<T>({ slug, event, enabled = true, onData, onDenied, 
       socket.disconnect();
       setConnected(false);
     };
-  }, [slug, event, enabled]);
+  }, [slug, enabled]);
 
   return { connected };
 }

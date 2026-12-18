@@ -5,6 +5,7 @@ import { seedDemo } from "@/db/seed/demo";
 import { runInTenant, type AnyDatabase } from "@/db/tenant";
 import { parseRupees } from "@/lib/money";
 import { itemSchema } from "@/lib/validation/menu";
+import { itemFingerprint } from "@/lib/fingerprint";
 import * as menu from "@/server/services/menu";
 import { createTestDb } from "../helpers/pglite";
 import { makeUser } from "../helpers/users";
@@ -86,6 +87,19 @@ describe("menu services", () => {
     expect(next.variants.map((v) => [v.name, v.priceMinor])).toEqual([["Half", 16000], ["Full", 26000]]);
     expect(next.variants[0].id).toBe(half.id);
     expect(next.priceMinor).toBe(16000);
+  });
+
+  it("doesn't overwrite a dish someone else changed while it was being edited", async () => {
+    const catId = (await menu.createCategory(db, A, "Conflicts"))!;
+    const id = (await menu.saveItem(db, A, item(catId, { name: "Dal" })))!;
+    const opened = itemFingerprint((await menu.getItem(db, A.restaurantId, id))!);
+    await menu.setItemAvailability(db, A, id, false); // a colleague, meanwhile
+    const r = await menu.saveItem(db, A, item(catId, { name: "Dal Fry" }), id, opened);
+    expect(r).toEqual({ changedTo: expect.any(String) });
+    expect(await menu.getItem(db, A.restaurantId, id)).toMatchObject({ name: "Dal", isAvailable: false });
+    // Saving again, knowing about the change, goes through.
+    expect(await menu.saveItem(db, A, item(catId, { name: "Dal Fry" }), id, (r as { changedTo: string }).changedTo)).toBe(id);
+    expect((await menu.getItem(db, A.restaurantId, id))!.name).toBe("Dal Fry");
   });
 
   it("another restaurant can't edit, hide, move or delete my items or categories", async () => {

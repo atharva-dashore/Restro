@@ -96,8 +96,14 @@
 - [x] Security and load review before launch (ADR-022, 2026-12-17)
 - [x] Flood, sign-in and guest limits (Postgres and memory; Upstash not needed)
 - [x] Deployment guide, production migrations, clean shutdown
+- [x] Buttons work through a VS Code tunnel (2026-12-17)
 - [ ] Deploy to Railway, Singapore, and go through the checks in `docs/Deployment.md`
-- [ ] Development database branch, so testing never touches live orders
+- [ ] Separate development database (its own Neon project), so testing never touches live orders
+- [x] Stop asking the database every 5 minutes from open screens (ADR-023)
+- [x] Menu tab from a live copy: opens at once, updates when someone saves
+- [x] Tables, Team, Settings and Feedback the same way (2026-12-18)
+- [x] Live orders: open from the live copy too (2026-12-18)
+- [x] Push menu changes to guests whose menu is already open (2026-12-18)
 - [ ] Password reset by email (before inviting more restaurants)
 - [ ] Privacy notice for guests (names and visits are stored)
 - [ ] PWA, i18n readiness, audit log writes, legal pages

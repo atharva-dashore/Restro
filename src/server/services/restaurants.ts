@@ -1,10 +1,25 @@
 import "server-only";
+import { profileFingerprint } from "@/lib/fingerprint";
 import { count, eq } from "drizzle-orm";
 import { memberships, restaurants } from "@/db/schema";
 import { runInTenant, type AnyDatabase } from "@/db/tenant";
 import type { z } from "zod";
 import type { createRestaurantSchema, restaurantProfileSchema } from "@/lib/validation/restaurant";
 import { audit } from "@/server/audit";
+
+/** What every screen knows of a restaurant. */
+export const profileColumns = {
+  id: restaurants.id,
+  slug: restaurants.slug,
+  name: restaurants.name,
+  locality: restaurants.locality,
+  address: restaurants.address,
+  phone: restaurants.phone,
+  accentColor: restaurants.accentColor,
+  logoUrl: restaurants.logoUrl,
+  timezone: restaurants.timezone,
+  status: restaurants.status,
+};
 
 export const MAX_RESTAURANTS_PER_USER = 10;
 
@@ -39,8 +54,13 @@ export async function createRestaurantForUser(
 }
 
 /** Profile update inside the tenant's RLS scope. */
-export async function updateRestaurantProfile(db: AnyDatabase, restaurantId: string, actorUserId: string, input: ProfileInput) {
-  await runInTenant(db, restaurantId, async (tx) => {
+/** `seen`: the details the form was opened with. If someone changed them since, nothing is saved and the current ones come back. */
+export async function updateRestaurantProfile(db: AnyDatabase, restaurantId: string, actorUserId: string, input: ProfileInput, seen?: string) {
+  return runInTenant(db, restaurantId, async (tx) => {
+    if (seen !== undefined) {
+      const [now] = await tx.select(profileColumns).from(restaurants).where(eq(restaurants.id, restaurantId)).for("update");
+      if (now && profileFingerprint(now) !== seen) return { changedTo: profileFingerprint(now) };
+    }
     await tx.update(restaurants).set(input).where(eq(restaurants.id, restaurantId));
     await audit(tx, {
       restaurantId,
@@ -50,5 +70,6 @@ export async function updateRestaurantProfile(db: AnyDatabase, restaurantId: str
       entityId: restaurantId,
       meta: { fields: Object.keys(input) },
     });
+    return null;
   });
 }

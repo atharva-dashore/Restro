@@ -27,13 +27,18 @@ export function RestaurantForm({
   action,
   initial,
   readOnly = false,
+  seen,
+  warning,
 }: {
   mode: "create" | "edit";
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
   initial: RestaurantFormValues;
   readOnly?: boolean;
+  /** Fingerprint of the details this form was opened with; the server refuses to overwrite newer ones. */
+  seen?: string;
+  warning?: React.ReactNode;
 }) {
-  const [state, formAction] = useActionState(action, {});
+  const [state, formAction, saving] = useActionState(action, {});
   const [name, setName] = useState(initial.name);
   const [slug, setSlug] = useState(initial.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(false);
@@ -89,6 +94,12 @@ export function RestaurantForm({
           <TextAreaField name="address" label="Full address" autoComplete="street-address" defaultValue={v?.address ?? initial.address} error={e.address} maxLength={300} />
           <ColorField name="accentColor" label="Brand colour" value={accent} onChange={setAccent} error={e.accentColor} />
         </fieldset>
+        {seen === undefined ? null : <input type="hidden" name="seen" value={state.values?.seen ?? seen} />}
+        {warning && !saving && !state.message ? (
+          <div role="status" className="border-[1.5px] border-key bg-spot-wash px-4 py-3">
+            {warning}
+          </div>
+        ) : null}
         <FormMessage ok={state.ok} message={state.message} />
         {readOnly ? (
           <p className="text-sm text-tone-4">Only owners and managers can change these details.</p>

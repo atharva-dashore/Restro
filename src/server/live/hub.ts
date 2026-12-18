@@ -28,17 +28,22 @@ type Hub = {
   boards: Map<string, Entry>;
   loading: Map<string, { done: Promise<Entry>; missed: Change[] }>;
   pushing: Set<string>;
+  /** Rooms whose people lost access in the last minute, for sockets that were just being let in. */
+  dropped: Map<string, number>;
   io: Server | null;
   bus: LiveBus | null;
 };
 // Server Actions, route handlers and instrumentation are bundled separately: share one hub per process.
 const store = globalThis as unknown as { __restroHub?: Hub };
-export const hub: Hub = (store.__restroHub ??= { origin: randomUUID(), seq: 0, boards: new Map(), loading: new Map(), pushing: new Set(), io: null, bus: null });
+export const hub: Hub = (store.__restroHub ??= { origin: randomUUID(), seq: 0, boards: new Map(), loading: new Map(), pushing: new Set(), dropped: new Map(), io: null, bus: null });
 
 export const rooms = {
   staff: (restaurantId: string) => `staff:${restaurantId}`,
   member: (restaurantId: string, userId: string) => `member:${restaurantId}:${userId}`,
   visit: (visitId: string) => `visit:${visitId}`,
+  /** Every guest phone of a restaurant, for menu changes. */
+  guests: (restaurantId: string) => `guests:${restaurantId}`,
+  session: (sessionId: string) => `session:${sessionId}`,
 };
 export const roomSize = (room: string) => hub.io?.of("/").adapter.rooms.get(room)?.size ?? 0;
 
@@ -123,9 +128,22 @@ export async function reloadHere(restaurantId: string) {
   }
 }
 
-/** Signs a person's board sockets out: they left the team, or their role changed. */
-export function dropMemberHere(restaurantId: string, userId: string) {
-  hub.io?.in(rooms.member(restaurantId, userId)).disconnectSockets(true);
+function drop(room: string) {
+  const now = Date.now();
+  for (const [r, at] of hub.dropped) if (now - at > 60_000) hub.dropped.delete(r);
+  hub.dropped.set(room, now);
+  hub.io?.in(room).disconnectSockets(true);
+}
+export const droppedSince = (room: string, at: number) => (hub.dropped.get(room) ?? 0) >= at;
+
+/** Signs a person's sockets out: they left the team, or their role changed. */
+export const dropMemberHere = (restaurantId: string, userId: string) => drop(rooms.member(restaurantId, userId));
+
+/** Closes the sockets of one sign-in. */
+export const dropSessionHere = (sessionId: string) => drop(rooms.session(sessionId));
+export function dropSession(sessionId: string) {
+  hub.bus?.send({ kind: "signout", sessionId });
+  dropSessionHere(sessionId);
 }
 
 /* ----------------------------------------------- called after a database commit */

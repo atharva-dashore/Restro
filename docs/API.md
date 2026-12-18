@@ -20,8 +20,8 @@ No auth; exposes no data.
 
 ### Server Actions (staff)
 Each one re-checks the session, membership and role (`authorize(slug, action)`), validates with Zod, writes inside `withTenant`, adds an audit entry, and refreshes the page and cache tags (`restaurant:`, `menu:`, `tables:` + id). Form actions return `{ ok?, message?, errors?: {field: message}, values? }`.
-- Restaurant (`actions/restaurant.ts`): `createRestaurant` (signed-in user), `updateRestaurant` (owner/manager).
-- Menu (`actions/menu.ts`, owner/manager): `createCategoryAction`, `renameCategoryAction`, `setCategoryVisibleAction`, `moveCategoryAction`, `deleteCategoryAction`, `saveItemAction` (create/update; sizes as parallel `variantName/variantPrice/variantId` fields; prices in rupees → paise), `setItemAvailableAction`, `moveItemAction`, `deleteItemAction`.
+- Restaurant (`actions/restaurant.ts`): `createRestaurant` (signed-in user), `updateRestaurant` (owner/manager; sends `seen`, the fingerprint of the details the form opened with: if someone changed them since, nothing is saved, and the reply carries the new `seen` so the next save goes through).
+- Menu (`actions/menu.ts`, owner/manager): `createCategoryAction`, `renameCategoryAction`, `setCategoryVisibleAction`, `moveCategoryAction`, `deleteCategoryAction`, `saveItemAction` (create/update; `seen` is the fingerprint of the dish as opened: if it has changed since, nothing is saved and `values.seen` returns the current one; sizes as parallel `variantName/variantPrice/variantId` fields; prices in rupees → paise), `setItemAvailableAction`, `moveItemAction`, `deleteItemAction`.
 - Tables (`actions/tables.ts`, owner/manager): `addTablesAction` (count 1–50, prefix), `updateTableAction` (label, seats), `setTableActiveAction`, `rotateTableTokenAction`, `deleteTableAction`.
 - Team (`actions/team.ts`): `createInviteAction` (owner; returns the link once), `revokeInviteAction`, `changeRoleAction`, `removeMemberAction` (owner; never self, never the last owner), `acceptInviteAction` (any signed-in user with a valid link).
 - `signOut`.
@@ -36,10 +36,10 @@ Planned contracts are below; each is finalized and documented here when it is bu
   - `placeOrderAction({ lines: [{ itemId, variantId?, qty 1–20 }] ≤30, note? ≤200, idempotencyKey })` → `{ ok: true, order }` or `{ ok: false, message, unavailable?, ended? }`. Same key → same order (12 per 10 min per visit, 40 per table).
   - `callWaiterAction()` → `{ ok }`, one open call per table (10 per 10 min).
   - `feedbackAction({ rating 1–5, comment? ≤500 })` → `{ ok }`, once per visit. Works after the visit has ended; the goodbye screen asks for it.
-- **`GET /api/guest/state`**: backup for the socket, answered from memory. Cookie only; 401 `{ ended: true }` when the visit is over. `no-store`.
+- **`GET /api/guest/state?menu={version}`**: backup for the socket, answered from memory. Cookie only; 401 `{ ended: true }` when the visit is over. Adds `menu` (a guest menu snapshot) when the server holds one other than `version`. `no-store`.
 
 ### Staff live board (phase 6, live)
-- **`GET /api/staff/{slug}/live?v={version}`**: backup for the socket, answered from memory. Session + membership; the board is left out when `v` is current. 401 signed out, 404 not a member. `no-store`.
+- **`GET /api/staff/{slug}/live?v={version}&menu=..&tables=..&team=..&restaurant=..&feedback=..`** (each the `origin.seq` the screen holds): backup for the socket, answered from memory. Session + membership; the board is left out when `v` is current, and `sections` lists only what differs. 401 signed out, 404 not a member. `no-store`.
   - `board`: `{ orders: [{ id, number, status, note, tableId, table, guest, totalPaise, placedAt, lines: [{ name, variant, qty }] }], calls: [{ id, type, tableId, table, guest, at }], tables: [{ id, label, since, guests, totalPaise }] }`. `orders` includes what was served to guests still seated; `tables` includes free ones (`since: null`).
 - **Actions** (`actions/live.ts`, any staff role, bound to slug) → `{ ok, message?, live? }`, where `live` is `{ board, now, origin, seq }`:
   - `moveOrdersAction({ orderIds (1–50), from, to })`: stages `placed`, `preparing`, `ready`, `served`, or to `cancelled`. Refused if an order is no longer at `from`; repeating a move is harmless.
@@ -51,8 +51,11 @@ Planned contracts are below; each is finalized and documented here when it is bu
 Actions return `{ ok: true, data } | { ok: false, error: { code, message } }` for expected failures (validation, rate limit, not found). Unexpected errors throw and are logged.
 
 ## Realtime (Socket.IO, path `/realtime`, WebSocket only)
-- **Staff**: connect with `auth: { slug }` and the session cookie → `board` events: `{ board, now, origin, seq }`.
-- **Guest**: connect with no `auth`; the `restro_guest` cookie names the visit → `visit` events for that visit only.
+- **Staff**: connect with `auth: { slug, have }` and the session cookie. `have` is `{ menu: "origin.seq" }`, the versions already held. Events:
+  - `you` `{ role }` on connect.
+  - `board` `{ board, now, origin, seq }`.
+  - `section` `{ name, data, origin, seq, at }`, `name` one of `menu`, `tables`, `team`, `restaurant`, `feedback`: on connect only if it differs from `have`, then after every change (ADR-023).
+- **Guest**: connect with `auth: { have: { menu: version } }` (no slug); the `restro_guest` cookie names the visit → `visit` events for that visit, and `menu` `{ data, origin, seq, at }` whenever the restaurant's guest menu changes (on connect only if it differs from `version`) (ADR-024).
 - A full snapshot arrives on connect and after every change. `seq` only grows within one server run (`origin`), so clients ignore older ones.
 - Errors: `no_access` (stop trying), `try_later` (retry). At most 6 sockets per guest visit.
 - Clients send nothing: all changes go through Server Actions.

@@ -1,20 +1,15 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { SetupList, setupSteps } from "@/components/staff/setup-list";
-import { getSetupCounts } from "@/server/queries/setup";
-import { requireStaff } from "@/server/session";
+import { SetupTab } from "@/components/staff/live-tab";
+import { TabSkeleton } from "@/components/staff/tab-skeleton";
 
 export const metadata: Metadata = { title: "Setup" };
 
-async function Setup({ params }: { params: Promise<{ slug: string }> }) {
-  const { restaurant } = await requireStaff((await params).slug);
-  return <SetupList steps={setupSteps(restaurant, await getSetupCounts(restaurant.id))} />;
-}
-
-export default function Page({ params }: PageProps<"/dashboard/[slug]/setup">) {
+/** No data is read here: the page opens from the dashboard's live copy (ADR-023). */
+export default function Page() {
   return (
-    <Suspense fallback={<p className="text-tone-4">Loading…</p>}>
-      <Setup params={params} />
+    <Suspense fallback={<TabSkeleton title="Get ready for guests" rows={4} />}>
+      <SetupTab />
     </Suspense>
   );
 }

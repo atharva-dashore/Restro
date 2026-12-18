@@ -1,29 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRealtime } from "@/components/use-realtime";
 import type { Board } from "@/lib/live-state";
 import type { Stage } from "@/lib/orders";
 import type { LiveResponse } from "@/server/actions/live";
 import type { LiveSnapshot } from "@/server/live/hub";
+import { useBoardPushes } from "./staff-live";
 
 /**
  * Keeps the board current and applies taps at once.
- * - The server pushes a fresh board after every change (useRealtime).
+ * - The server pushes a fresh board after every change (StaffLive).
  * - A tap shows immediately as an overlay, until its action has been saved and answered.
  * - Boards carry `origin` + `seq`; an older one never replaces a newer one.
  */
-export function useLiveBoard(slug: string, initial: LiveSnapshot) {
+export function useLiveBoard(initial: LiveSnapshot) {
   const [shownLive, setLive] = useState(initial);
   const [orderMoves, setOrderMoves] = useState<Record<string, Stage | "cancelled">>({});
   const [answered, setAnswered] = useState<Record<string, true>>({});
   const [closing, setClosing] = useState<Record<string, true>>({});
   const [clock, setClock] = useState(initial.now);
-  const [failing, setFailing] = useState(false);
-  const [signedOut, setSignedOut] = useState(false);
   const skew = useRef(0);
   const online = useRef(false);
-  const fails = useRef(0);
 
   const tellTime = useCallback((serverNow: number) => {
     skew.current = serverNow - Date.now();
@@ -39,31 +36,7 @@ export function useLiveBoard(slug: string, initial: LiveSnapshot) {
     [tellTime],
   );
 
-  const { connected } = useRealtime<LiveSnapshot>({
-    slug,
-    event: "board",
-    enabled: !signedOut,
-    onData: (next) => {
-      fails.current = 0;
-      setFailing(false);
-      adopt(next, true);
-    },
-    onDenied: () => setSignedOut(true),
-    backup: async () => {
-      try {
-        const res = await fetch(`/api/staff/${slug}/live?v=${shownLive.origin}.${shownLive.seq}`, { cache: "no-store", signal: AbortSignal.timeout(12_000) });
-        if (res.status === 401 || res.status === 404) return setSignedOut(true);
-        if (!res.ok) throw new Error(String(res.status));
-        const feed = (await res.json()) as { now: number; live?: LiveSnapshot };
-        fails.current = 0;
-        setFailing(false);
-        if (feed.live) adopt(feed.live, true);
-        else tellTime(feed.now);
-      } catch {
-        if (++fails.current >= 2) setFailing(true);
-      }
-    },
-  });
+  const connected = useBoardPushes((next) => adopt(next, true));
   useEffect(() => {
     online.current = connected;
   }, [connected]);
@@ -114,8 +87,6 @@ export function useLiveBoard(slug: string, initial: LiveSnapshot) {
   return {
     board: shown,
     clock,
-    failing,
-    signedOut,
     moveOrders: (ids: string[], to: Stage | "cancelled", work: Promise<LiveResponse>) => withOverlay(setOrderMoves, ids, to, work),
     answerCall: (id: string, work: Promise<LiveResponse>) => withOverlay(setAnswered, [id], true as const, work),
     closeTable: (id: string, work: Promise<LiveResponse>) => withOverlay(setClosing, [id], true as const, work),

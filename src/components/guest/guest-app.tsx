@@ -20,8 +20,10 @@ import { formatPaise } from "@/lib/money";
 import { stageOf } from "@/lib/orders";
 import type { FormState } from "@/lib/validation/restaurant";
 import type { PlaceOrderResponse } from "@/server/actions/guest";
-import type { GuestCategory, GuestOrder } from "@/server/services/guest";
-import { lineKey, newIdempotencyKey, useCart } from "./cart-store";
+import type { GuestOrder } from "@/server/services/guest";
+import { menuVersion, type GuestCategory, type GuestMenuPush } from "@/lib/guest-menu";
+import { newest } from "@/lib/snapshot";
+import { lineKey, newIdempotencyKey, useCart, type Cart } from "./cart-store";
 import { GuestGoodbye } from "./guest-goodbye";
 import { OrderLines } from "./order-lines";
 
@@ -67,20 +69,14 @@ export function GuestApp(p: Props) {
   const idemKey = useRef<string | null>(null);
   const rail = useRef<HTMLElement>(null);
 
-  const items = useMemo(() => new Map(p.menu.flatMap((c) => c.items).map((i) => [i.id, i])), [p.menu]);
+  // The menu as the page brought it, replaced while open when staff change it (ADR-024).
+  const [pushed, setPushed] = useState<{ base: GuestCategory[]; shot: GuestMenuPush } | null>(null);
+  const menu = pushed && pushed.base === p.menu ? pushed.shot.data : p.menu;
+  const [menuNote, setMenuNote] = useState(false);
+  const items = useMemo(() => itemsOf(menu), [menu]);
 
   // Price the cart against the current menu; lines for items that left the menu drop out.
-  const lines = useMemo(
-    () =>
-      Object.values(cart).flatMap((l) => {
-        const item = items.get(l.itemId);
-        if (!item) return [];
-        const v = item.variants.find((x) => x.id === l.variantId);
-        if (item.variants.length && !v) return [];
-        return [{ ...l, name: item.name, variant: v?.name, unit: v?.pricePaise ?? item.pricePaise, available: item.available }];
-      }),
-    [cart, items],
-  );
+  const lines = useMemo(() => priceCart(cart, items), [cart, items]);
   const count = lines.reduce((n, l) => n + l.qty, 0);
   const total = lines.reduce((n, l) => n + l.qty * l.unit, 0);
 
@@ -112,7 +108,7 @@ export function GuestApp(p: Props) {
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
     };
-  }, [p.menu]);
+  }, [menu]);
 
   // Keep the active chip visible in its rail (horizontal only).
   useEffect(() => {
@@ -132,15 +128,30 @@ export function GuestApp(p: Props) {
     setOrders((prev) => prev.map((o) => ({ ...o, status: byId.get(o.id) ?? o.status })));
     setCall((c) => (v.callOpen ? "sent" : c === "sent" ? "coming" : c));
   }
-  useRealtime<VisitView>({
-    event: "visit",
+  function gotMenu(next: GuestMenuPush) {
+    const now = pushed && pushed.base === p.menu ? pushed.shot : undefined;
+    const shot = newest(now, next);
+    if (shot === now) return;
+    // Something in the cart left the menu, sold out or changed price: say so, don't let it pass unseen.
+    if (cartSignature(priceCart(cart, itemsOf(shot.data))) !== cartSignature(lines)) setMenuNote(true);
+    setPushed({ base: p.menu, shot });
+  }
+  useRealtime({
     enabled: !ended,
-    onData: follow,
+    have: () => ({ menu: menuVersion(menu) }),
+    onEvent: (name, data) => {
+      if (name === "visit") follow(data as VisitView);
+      else if (name === "menu") gotMenu(data as GuestMenuPush);
+    },
     onDenied: () => router.refresh(), // the visit cookie ran out: the page shows the name screen
     backup: async () => {
-      const res = await fetch("/api/guest/state", { cache: "no-store" }).catch(() => null);
+      const res = await fetch(`/api/guest/state?menu=${encodeURIComponent(menuVersion(menu))}`, { cache: "no-store" }).catch(() => null);
       if (res?.status === 401) setEnded(true);
-      else if (res?.ok) follow((await res.json()) as VisitView);
+      else if (res?.ok) {
+        const view = (await res.json()) as VisitView & { menu?: GuestMenuPush };
+        follow(view);
+        if (view.menu) gotMenu(view.menu);
+      }
     },
   });
 
@@ -216,18 +227,18 @@ export function GuestApp(p: Props) {
         ) : null}
       </div>
 
-      {p.menu.length ? (
+      {menu.length ? (
         <>
           <div className="sticky top-0 z-10 mt-2.5 bg-stock py-1.5">
             <ChipRail ref={rail} aria-label="Menu categories">
-              {p.menu.map((c) => (
+              {menu.map((c) => (
                 <Chip key={c.id} data-cat={c.id} selected={active === c.id} onClick={() => jump(c.id)}>
                   {c.name}
                 </Chip>
               ))}
             </ChipRail>
           </div>
-          {p.menu.map((c) => (
+          {menu.map((c) => (
             <section key={c.id} aria-labelledby={`band-${c.id}-title`} className="mx-3.5 mt-4 scroll-mt-16">
               <Band id={`band-${c.id}`} titleId={`band-${c.id}-title`} title={c.name} meta={`${c.items.length} ${c.items.length === 1 ? "item" : "items"}`} />
               <ul>
@@ -261,6 +272,10 @@ export function GuestApp(p: Props) {
         {notice ? (
           <p role="status" className="mb-2 bg-stock text-sm font-semibold text-danger">
             {notice}
+          </p>
+        ) : menuNote && count > 0 ? (
+          <p role="status" className="mb-2 bg-stock text-sm font-semibold">
+            The menu just changed. Please check your order.
           </p>
         ) : null}
         <CartBar count={count} totalPaise={total} onOpen={() => setSheet("cart")} />
@@ -355,3 +370,15 @@ export function GuestApp(p: Props) {
     </div>
   );
 }
+
+const itemsOf = (menu: GuestCategory[]) => new Map(menu.flatMap((c) => c.items).map((i) => [i.id, i]));
+function priceCart(cart: Cart, items: Map<string, GuestCategory["items"][number]>) {
+  return Object.values(cart).flatMap((l) => {
+    const item = items.get(l.itemId);
+    if (!item) return [];
+    const v = item.variants.find((x) => x.id === l.variantId);
+    if (item.variants.length && !v) return [];
+    return [{ ...l, name: item.name, variant: v?.name, unit: v?.pricePaise ?? item.pricePaise, available: item.available }];
+  });
+}
+const cartSignature = (lines: ReturnType<typeof priceCart>) => lines.map((l) => `${l.itemId}.${l.variantId ?? ""}.${l.unit}.${l.available}`).join();

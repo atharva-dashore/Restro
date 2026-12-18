@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { cn } from "@/lib/cn";
-import type { getSetupCounts } from "@/server/queries/setup";
 import type { RestaurantProfile } from "@/server/session";
 
-type Counts = Awaited<ReturnType<typeof getSetupCounts>>;
+export type SetupCounts = { categories: number; items: number; tables: number; members: number };
 
-export function setupSteps(restaurant: RestaurantProfile, c: Counts) {
+export function setupSteps(restaurant: RestaurantProfile, c: SetupCounts) {
   const base = `/dashboard/${restaurant.slug}`;
   return [
     { done: Boolean(restaurant.locality && restaurant.accentColor), label: "Add your area and brand colour", detail: "So guests know they’re in the right place.", href: `${base}/settings` },

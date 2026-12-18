@@ -3,6 +3,7 @@
 ## Layout
 ```
 server.mjs             Opens the port: Next.js + Socket.IO, clean shutdown
+server/test-origins.mjs  Lets a VS Code tunnel through the cross-site checks while testing
 server/guard.mjs       First defence: visitor address, flood limits, body size (ADR-022)
 src/
   app/                 Next.js routes (App Router). Route groups planned: (guest) (staff) (auth) (marketing)
@@ -18,14 +19,18 @@ src/
     session.ts         Data access layer: getSession, requireUser, requireStaff(slug), authorize(slug, action)
     actions/           Server Actions — thin: auth → Zod → service → cache tags/refresh
     services/          DB logic taking a db param, run in runInTenant; unit-tested on PGlite
-    queries/           Read helpers for pages (e.g. setup counts)
     audit.ts, qr.ts, tags.ts, housekeeping.ts (daily clean-up)
   components/guest/    Guest app (menu + cart + status), welcome and goodbye screens, feedback, sessionStorage cart store
   app/r/[slug]/t/[token]/   The QR page.   app/api/guest/state/   Status backup
   server/guest-context.ts   Cached QR + menu reads, cookie → guest, client IP
   server/guest-cookie.ts, lib/guest-claims.ts   Signed visit cookie (pure codec in lib for tests)
   server/rate-limit.ts      hit(db, key, LIMITS.x): DB fixed-window limiter
-  server/live/              Live state in memory, sockets, optional Redis bus (ADR-018)
+  server/live/              Live state in memory, sockets, optional Redis bus (ADR-018); `sections.ts`: tabs' data in memory (ADR-023)
+  components/staff/staff-live.tsx   The dashboard's one live connection and its copy of each tab's data
+  components/staff/*-tab.tsx        Live orders (and Setup), Tables, Team, Settings, Feedback: client tabs reading `useSection`; `tab-skeleton.tsx` is their placeholder
+  lib/fingerprint.ts                What an edit form shows, as text, to detect someone else's change (dishes, restaurant details)
+  lib/table-url.ts                  A table's QR link and QR options, shared by the server's print sheet and the browser
+  lib/guest-menu.ts                 What guests see of the menu (`toGuestMenu`) and its fingerprint, for the page and the live pushes (ADR-024)
   instrumentation.ts   Connects the sockets from server.mjs to the app at start-up
   proxy.ts             Optimistic sign-in gate for /dashboard and /onboarding (not the security check)
   app/(auth)/          /sign-in, /sign-up      app/onboarding/   app/dashboard/[slug]/…   app/invite/[token]/
@@ -80,6 +85,7 @@ docs/                  The documentation set (keep current — see CLAUDE.md)
 - Screen: `dashboard/[slug]/page.tsx` (server) → `live-board.tsx` (the whole Live orders page). `COLUMNS` there maps each stage to its column, button and next stage.
 - Every write that affects the board must call `announce(restaurantId, change)` after it commits, or `announceReload` when the change is hard to describe. Never before the commit.
 - Never read the live board from the database in a page: use `liveSnapshot` / `visitSnapshot`.
+- **Giving a tab a live copy** (done for every tab): add a reader to `server/live/sections.ts`, pass its first copy in `staff-shell.tsx`, call `sectionChanged(name, restaurantId)` after **every** commit that touches the data, read it with `useSection(name)` in a client component, and keep the page free of data. A forgotten `sectionChanged` leaves old data on screens.
 - Restart `npm run dev` after editing `src/server/live/*`, `src/instrumentation.ts` or `server.mjs`. They start once and don't hot-reload.
 - Status rules live only in `lib/orders.ts`. Route Handlers use `staffForApi` (status codes), pages use `requireStaff` (redirects).
 - Dates shown to staff: `shortDateTime(at, restaurant.timezone)`.

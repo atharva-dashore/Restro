@@ -8,6 +8,7 @@ import type { FormState } from "@/lib/validation/restaurant";
 import * as team from "@/server/services/team";
 import { authorize, requireUser } from "@/server/session";
 import { dropMember } from "@/server/live/hub";
+import { sectionChanged } from "@/server/live/sections";
 import { teamTag } from "@/server/tags";
 import { env } from "@/lib/env";
 
@@ -30,6 +31,7 @@ export async function createInviteAction(slug: string, _prev: InviteState, fd: F
   if (!role.success) return { message: "Pick a role." };
   const r = await team.createInvite(systemDb, a, role.data);
   if (!r.ok) return { message: `You have ${team.MAX_OPEN_INVITES} open invites. Revoke some first.` };
+  await sectionChanged("team", a.restaurantId);
   refresh();
   return { ok: true, link: new URL(`/invite/${r.token}`, env.APP_URL).toString(), role: role.data };
 }
@@ -38,6 +40,7 @@ export async function revokeInviteAction(slug: string, id: string) {
   const a = await ownerOf(slug);
   if (!a || !uuid.safeParse(id).success) return;
   await team.revokeInvite(systemDb, a, id);
+  await sectionChanged("team", a.restaurantId);
   refresh();
 }
 
@@ -50,6 +53,8 @@ export async function changeRoleAction(slug: string, membershipId: string, _prev
   if (!role.success || !uuid.safeParse(membershipId).success) return { message: "Pick a role." };
   const r = await team.changeRole(systemDb, a, membershipId, role.data);
   if (!r.ok) return { message: REASON[r.reason] };
+  await dropMember(a.restaurantId, r.userId); // their screens reconnect and learn the new role
+  await sectionChanged("team", a.restaurantId);
   refresh();
   return { ok: true, message: "Role updated." };
 }
@@ -60,6 +65,7 @@ export async function removeMemberAction(slug: string, membershipId: string) {
   const r = await team.removeMember(systemDb, a, membershipId);
   if (r.ok) await dropMember(a.restaurantId, r.userId); // their open board stops now
   updateTag(teamTag(a.restaurantId));
+  await sectionChanged("team", a.restaurantId);
   refresh();
 }
 
@@ -69,5 +75,6 @@ export async function acceptInviteAction(token: string) {
   const r = await team.acceptInvite(systemDb, user.id, token);
   if (!r.ok) redirect(`/invite/${encodeURIComponent(token)}`);
   updateTag(teamTag(r.restaurantId));
+  await sectionChanged("team", r.restaurantId);
   redirect(`/dashboard/${r.slug}`);
 }

@@ -15,7 +15,8 @@ import {
 import { runInTenant, type AnyDatabase, type TenantTx } from "@/db/tenant";
 import type { OrderStatus } from "@/components/ui/status-track";
 import type { LiveCall, LiveOrder } from "@/lib/live-state";
-import type { Diet } from "@/components/ui/diet-mark";
+import { toGuestMenu, type GuestCategory } from "@/lib/guest-menu";
+import { getMenu } from "@/server/services/menu";
 import { MAX_LINE_QTY } from "@/lib/orders";
 import type { PlaceOrderInput } from "@/lib/validation/guest";
 
@@ -58,43 +59,11 @@ export async function resolveTable(db: AnyDatabase, token: string): Promise<Tabl
 
 /* ---------------------------------------------------------------- menu */
 
-export type GuestItem = {
-  id: string;
-  name: string;
-  description: string | null;
-  diet: Diet | null;
-  pricePaise: number;
-  available: boolean;
-  variants: { id: string; name: string; pricePaise: number }[];
-};
-export type GuestCategory = { id: string; name: string; items: GuestItem[] };
+export type { GuestCategory, GuestItem } from "@/lib/guest-menu";
 
-/** The guest menu: visible categories that have items, in the owner's order. */
+/** The guest menu: built from the staff menu, the same way pushes to open phones are (ADR-024). */
 export async function getGuestMenu(db: AnyDatabase, restaurantId: string): Promise<GuestCategory[]> {
-  return runInTenant(db, restaurantId, async (tx) => {
-    const [cats, items, variants] = await Promise.all([
-      tx.select({ id: menuCategories.id, name: menuCategories.name }).from(menuCategories).where(eq(menuCategories.isActive, true)).orderBy(menuCategories.sortOrder, menuCategories.createdAt),
-      tx.select().from(menuItems).orderBy(menuItems.sortOrder, menuItems.createdAt),
-      tx.select().from(menuItemVariants).orderBy(menuItemVariants.sortOrder),
-    ]);
-    const vByItem = Map.groupBy(variants, (v) => v.menuItemId);
-    const iByCat = Map.groupBy(items, (i) => i.categoryId);
-    return cats
-      .map((c) => ({
-        id: c.id,
-        name: c.name,
-        items: (iByCat.get(c.id) ?? []).map((i) => ({
-          id: i.id,
-          name: i.name,
-          description: i.description,
-          diet: i.diet,
-          pricePaise: i.priceMinor,
-          available: i.isAvailable,
-          variants: (vByItem.get(i.id) ?? []).map((v) => ({ id: v.id, name: v.name, pricePaise: v.priceMinor })),
-        })),
-      }))
-      .filter((c) => c.items.length > 0);
-  });
+  return toGuestMenu(await getMenu(db, restaurantId));
 }
 
 /* ------------------------------------------------------------- session */

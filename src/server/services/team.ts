@@ -82,18 +82,20 @@ const cancelInvitesBy = (tx: TenantTx, userId: string) =>
     .where(and(eq(invitations.createdBy, userId), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)));
 
 /** Owners change others' roles. Never your own, never removing the last owner. */
-export async function changeRole(db: AnyDatabase, a: Actor, membershipId: string, role: Role): Promise<MemberChange> {
+type Changed = { ok: true; userId: string } | Extract<MemberChange, { ok: false }>;
+
+export async function changeRole(db: AnyDatabase, a: Actor, membershipId: string, role: Role): Promise<Changed> {
   return runInTenant(db, a.restaurantId, async (tx) => {
     const g = await guardMember(tx, a, membershipId, role !== "owner");
     if (!g.ok) return g;
     await tx.update(memberships).set({ role }).where(eq(memberships.id, membershipId));
     if (role !== "owner") await cancelInvitesBy(tx, g.userId);
     await audit(tx, { restaurantId: a.restaurantId, actorUserId: a.userId, action: "team.role_change", entity: "membership", entityId: membershipId, meta: { role } });
-    return { ok: true };
+    return { ok: true, userId: g.userId };
   });
 }
 
-export async function removeMember(db: AnyDatabase, a: Actor, membershipId: string): Promise<{ ok: true; userId: string } | Extract<MemberChange, { ok: false }>> {
+export async function removeMember(db: AnyDatabase, a: Actor, membershipId: string): Promise<Changed> {
   return runInTenant(db, a.restaurantId, async (tx) => {
     const g = await guardMember(tx, a, membershipId, true);
     if (!g.ok) return g;
