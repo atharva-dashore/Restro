@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { LiveSkeleton, LiveTab } from "@/components/staff/live-tab";
+import { FloorSkeleton, FloorTab } from "@/components/staff/live-tab";
 
-export const metadata: Metadata = { title: "Live orders" };
+export const metadata: Metadata = { title: "Floor" };
 
 /** No data is read here: the page opens from the dashboard's live copy (ADR-023). */
 export default function Page() {
   return (
-    <Suspense fallback={<LiveSkeleton />}>
-      <LiveTab />
+    <Suspense fallback={<FloorSkeleton />}>
+      <FloorTab />
     </Suspense>
   );
 }

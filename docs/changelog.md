@@ -2,6 +2,18 @@
 
 Newest first. Each entry: what changed and why.
 
+## 2026-12-19 — Dashboard: Floor and Kitchen tabs, colour for what needs attention
+- **Live orders is split in two.** **Floor** (the home tab) holds waiter calls and open tables: calls in a framed rail with a gold head on the left, open tables as rows on the right, each showing where its orders are (new, cooking, ready, served) and its running total. **Kitchen** (new tab, `/dashboard/{slug}/kitchen`) holds the order lanes: New, In the kitchen, Ready. The owner chose this from trial designs (option 3A).
+- **Colour, three inks only:** the restaurant name sits on a bottle-green band at the top (the label's double rule), lane heads are bands, and gold now means "someone is waiting on you": the counts on the Floor and Kitchen tabs, a calling table, the Calls head, a ticket nobody has accepted. An order not ready after 10 minutes shows its age in red.
+- **A count strip** on top of each service tab: tables, guests, calls and running total on Floor; new, cooking, ready and the oldest order's age on Kitchen.
+- **Sound moved to the header**, so new orders and calls ring on every tab, not only on Live orders. "Turn on sound" is gold while it's off. The waiting count in the browser tab's title now shows on every tab too.
+- **Phones:** the kitchen lanes become a New / Cooking / Ready switch; Floor stacks calls over tables; the strip is two by two; the tabs fade out at the right edge.
+- Nav order: Floor, Kitchen | Menu, Tables, Team, Feedback, Settings. Guest screens are unchanged. No new server work: both tabs open from the same live copy as before.
+
+## 2026-12-18 — Order sound keeps working after switching tabs
+- **Fixed:** with sound on, leaving Live orders and coming back showed "Cannot close a closed AudioContext" in the Next.js error overlay. Next keeps a left page hidden and cleans up its effects, which closed the sound engine; the closed engine was kept and closed again the next time. Worse, after coming back the chime played on that closed engine, so new orders could ring silently while the button said on.
+- `use-alerts.ts` now forgets the engine when it closes it and makes a new one the next time it plays (the earlier tap still counts, so browsers allow it).
+
 ## 2026-12-18 — Guests see menu changes while the menu is open
 - **A guest's open menu now updates by itself** when staff mark a dish sold out or back, hide or show a category, or change a dish (about 1 s from the PC). Before, it changed only on reload, and an order with a sold-out dish was refused.
 - If the change touches the guest's cart (a dish sold out, gone or repriced), the bar above the cart says "The menu just changed. Please check your order." Sending stays blocked while a sold-out dish is in it, as before.

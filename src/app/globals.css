@@ -3,7 +3,8 @@
 /*
  * Restro "Spot-ink label" world. Two inks on uncoated stock:
  * KEY (near-black) for type and rules, one SPOT (tenant accent) for bands and
- * the primary action, GOLD only to mean "this is in your order".
+ * the primary action, GOLD only to mean "this is in your order" (guests) or
+ * "someone is waiting on you" (staff).
  * Tenant scopes override --spot / --spot-ink / --spot-wash (src/lib/theme/accent.ts).
  */
 :root {
@@ -15,6 +16,7 @@
   --gold: #f2b21b; /* "in your order" only; tenant scope may swap it (gold-like brands) */
   --on-gold: #1a1916;
   --gold-rule: transparent; /* inner rule on the in-order fill, drawn only for gold-like tenants */
+  --gold-wash: #fcefc7; /* staff only: the head of an order nobody has accepted yet */
   --tone-1: #e9e8e2; /* sunk panels */
   --tone-2: #c9c7be; /* hairline rules */
   --tone-3: #8c8a80; /* borders, disabled — never body text (3.2:1) */
@@ -37,6 +39,7 @@
   --color-spot-wash: var(--spot-wash);
   --color-gold: var(--gold);
   --color-on-gold: var(--on-gold);
+  --color-gold-wash: var(--gold-wash);
   --color-tone-1: var(--tone-1);
   --color-tone-2: var(--tone-2);
   --color-tone-3: var(--tone-3);

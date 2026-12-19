@@ -104,6 +104,8 @@
 - [x] Tables, Team, Settings and Feedback the same way (2026-12-18)
 - [x] Live orders: open from the live copy too (2026-12-18)
 - [x] Push menu changes to guests whose menu is already open (2026-12-18)
+- [x] Fix: order sound silent / "Cannot close a closed AudioContext" after switching tabs (2026-12-18)
+- [x] Dashboard layout: Floor (calls + tables) and Kitchen tabs, spot masthead, gold for "waiting on you", sound in the header (2026-12-19)
 - [ ] Password reset by email (before inviting more restaurants)
 - [ ] Privacy notice for guests (names and visits are stored)
 - [ ] PWA, i18n readiness, audit log writes, legal pages

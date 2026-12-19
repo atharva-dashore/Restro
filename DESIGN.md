@@ -9,6 +9,7 @@ colors:
   spot-wash: "#dfe7e1"
   gold: "#f2b21b"
   on-gold: "#1a1916"
+  gold-wash: "#fcefc7"
   gold-rule: "transparent"
   tone-1: "#e9e8e2"
   tone-2: "#c9c7be"
@@ -335,9 +336,13 @@ State changes use 150 to 200ms `--ease-out` (cubic-bezier(0.23, 1, 0.32, 1)). Sh
 ### Staff screens
 Light only, on stock, up to 1152px wide. Staff screens use the default bottle-green spot; the restaurant's own colour is for its guests.
 
-- **Header:** the restaurant's name in condensed type, the signed-in person, and text tabs on a 2px key rule. The current tab has a key underline.
-- **Live orders:** waiter calls in a key-ruled box on top, then three columns (New, In the kitchen, Ready), then Open tables with totals and "Close table".
-- **Ticket:** a 1.5px key frame. New tickets have a spot head; later ones a plain head with a hairline. Dish lines, note on tone-1, one main button and "Cancel".
+Three inks only: key, spot and gold. On staff screens gold means "someone is waiting on you" (an open call, an order nobody has accepted); red is kept for a late order's age and errors.
+
+- **Header:** a spot band across the top, framed with the reversed double rule (6px of spot, then a 1px stock line at 60%). In it: the restaurant's name in condensed type (26px, 34px from sm up), the signed-in person, the sound switch (gold "Turn on sound" while off, a stock outline "Sound on" while on) and "Sign out". Under it, text tabs on a 2px key rule; the current tab has a 3px spot underline. Service tabs come first (Floor, Kitchen) with a gold count while someone waits, then a hairline divider, then setup tabs (Menu, Tables, Team, Feedback, Settings). On narrow screens the tabs scroll and fade out at the right edge.
+- **Count strip:** a 1.5px key frame of a few figures (condensed 26px over an 11px uppercase label), split by hairlines; the last figure sits at the far right. Two by two on a phone.
+- **Floor:** the count strip (tables open, guests, calls, running total), then the Calls rail and Open tables side by side from lg up (360px rail), stacked below. The rail is the label's double rule (2px, 3px gap, 1px) with a gold head while anyone calls (a plain head when nobody does): table number in condensed 34px, the call and guest, a full-width spot "On my way". Open tables are hairline rows: the table number on a spot tag (gold while that table is calling), guests, small pills for its orders (new on gold wash, cooking and served outlined, ready on spot wash), the running total, "Close table".
+- **Kitchen:** the count strip (new, cooking, ready, oldest order, in red after 10 minutes), then three lanes on a tone-1 ground. Lane heads are bands: New in spot, In the kitchen in key, Ready outlined in spot (2px). On a phone the lanes are a three-way switch (New / Cooking / Ready) instead of three columns.
+- **Ticket:** a 1.5px key frame on stock. A new ticket's head is gold wash (#fcefc7) over a 2px gold rule until someone accepts it; later ones a plain head with a hairline. The age turns red after 10 minutes. Dish lines, note on tone-1, one main button (spot Accept, key Mark ready, outline Mark served) and "Cancel".
 - **Notice:** a key bar at the bottom with "Undo".
 
 ## Do's and Don'ts

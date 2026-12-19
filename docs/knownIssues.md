@@ -29,4 +29,5 @@
 - **Closing a table doesn't take payment.** The running total is for information until payments are built (v0.3).
 - **The "someone is on the way" note doesn't say who.** Needs a column for the person who picked up the call.
 - **Answering a waiter call has no undo.** If it was tapped by mistake, the guest sees "Waiter is on the way" for a minute, then can call again.
-- **Live orders gets long on a busy night**: every open order is shown in full. Accepted for now; the owner prefers this layout (ADR-021).
+- **The Kitchen lanes get long on a busy night**: every open order is shown in full. Accepted for now.
+- **Header counts follow the server, not the tap**: after Accept or "On my way", the gold count on the Floor/Kitchen tab drops when the server's push arrives (well under a second), not at the instant of the tap (ADR-025).

@@ -33,11 +33,17 @@ export function useAlerts(waiting: string[]) {
   const known = useRef<Set<string> | null>(null);
   const key = waiting.join(",");
 
-  const arm = useCallback(() => {
+  /** The live sound engine, made again if leaving the page closed it. */
+  const audio = useCallback(() => {
     if (!ctx.current || ctx.current.state === "closed") ctx.current = new AudioContext();
-    void ctx.current.resume();
-    setOn(true);
+    if (ctx.current.state === "suspended") void ctx.current.resume().catch(() => {});
+    return ctx.current;
   }, []);
+
+  const arm = useCallback(() => {
+    audio();
+    setOn(true);
+  }, [audio]);
 
   useEffect(() => {
     if (localStorage.getItem(PREF) !== "on") return;
@@ -49,18 +55,27 @@ export function useAlerts(waiting: string[]) {
     return () => window.removeEventListener("click", first);
   }, [arm]);
 
-  useEffect(() => () => void ctx.current?.close(), []);
+  // Leaving the page (Next keeps it hidden, and its effects clean up) frees the engine; `audio()`
+  // makes a new one on return. Forget it first, so it is never closed twice.
+  useEffect(
+    () => () => {
+      const c = ctx.current;
+      ctx.current = null;
+      if (c && c.state !== "closed") void c.close().catch(() => {});
+    },
+    [],
+  );
 
   useEffect(() => {
     const ids = key ? key.split(",") : [];
     const fresh = known.current !== null && ids.some((id) => !known.current!.has(id));
     known.current = new Set(ids);
     if (!on || !ids.length) return;
-    const ring = () => ctx.current && chime(ctx.current);
+    const ring = () => chime(audio());
     if (fresh) ring();
     const id = setInterval(ring, REPEAT_MS);
     return () => clearInterval(id);
-  }, [key, on]);
+  }, [key, on, audio]);
 
   useEffect(() => {
     if (!on || !("wakeLock" in navigator)) return;
@@ -87,7 +102,7 @@ export function useAlerts(waiting: string[]) {
       localStorage.setItem(PREF, on ? "off" : "on");
       if (on) return setOn(false);
       arm();
-      if (ctx.current) chime(ctx.current); // proof that it works
+      chime(audio()); // proof that it works
     },
   };
 }

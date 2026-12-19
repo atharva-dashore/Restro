@@ -27,7 +27,11 @@ src/
   server/rate-limit.ts      hit(db, key, LIMITS.x): DB fixed-window limiter
   server/live/              Live state in memory, sockets, optional Redis bus (ADR-018); `sections.ts`: tabs' data in memory (ADR-023)
   components/staff/staff-live.tsx   The dashboard's one live connection and its copy of each tab's data
-  components/staff/*-tab.tsx        Live orders (and Setup), Tables, Team, Settings, Feedback: client tabs reading `useSection`; `tab-skeleton.tsx` is their placeholder
+  components/staff/*-tab.tsx        Floor, Kitchen (and Setup) in `live-tab.tsx`; Tables, Team, Settings, Feedback: client tabs reading `useSection`; `tab-skeleton.tsx` is their placeholder
+  components/staff/floor-board.tsx  Floor: calls rail + open tables
+  components/staff/kitchen-board.tsx Kitchen: the three lanes (`LANES`: stage, button, next stage, head colour)
+  components/staff/live-board.tsx   What both share: `useBoardWork` (board, taps, notice), `NoticeBar`, `CountStrip`, `Count`, `age`
+  components/staff/shell-board.tsx  Header parts on every tab: tab counts, sound switch, title count
   lib/fingerprint.ts                What an edit form shows, as text, to detect someone else's change (dishes, restaurant details)
   lib/table-url.ts                  A table's QR link and QR options, shared by the server's print sheet and the browser
   lib/guest-menu.ts                 What guests see of the menu (`toGuestMenu`) and its fingerprint, for the page and the live pushes (ADR-024)
@@ -59,6 +63,7 @@ docs/                  The documentation set (keep current — see CLAUDE.md)
 - **Server-only modules** import `"server-only"` so a client import fails the build.
 - **Schema helpers**: `id()`, `timestamps`, `restaurantRef()`; composite FKs for intra-tenant references.
 - **Testing DB code**: `createTestDb()` from `tests/helpers/pglite.ts` runs the real migrations; `seedDemo(db, slug)` creates a tenant.
+- **Effects on a page you can leave**: Next keeps a left page hidden (React `<Activity>`), so its effect cleanups run on every tab switch and its setups run again on return, while `useState` and refs survive. A cleanup that closes something (an `AudioContext`, a socket) must clear its ref and must be safe to run twice; the code that uses the thing makes it again when it is missing (see `use-alerts.ts`).
 
 ## UI conventions
 - **Tokens** are CSS variables in `globals.css`, exposed to Tailwind via `@theme inline` (`bg-spot`, `bg-surface`, `text-tone-4`…). Never hard-code a hex in a component.
@@ -82,7 +87,8 @@ docs/                  The documentation set (keep current — see CLAUDE.md)
 
 ## Live board conventions
 - Data: `services/live.ts` (load once, changes) → `lib/live-state.ts` (pure: apply a change, build the views) → `server/live/hub.ts` (memory, push). Sockets: `server/live/sockets.ts`. Client: `components/use-realtime.ts` (socket + backup), used by `use-live-board.ts` and the guest app.
-- Screen: `dashboard/[slug]/page.tsx` (server) → `live-board.tsx` (the whole Live orders page). `COLUMNS` there maps each stage to its column, button and next stage.
+- Screens: `dashboard/[slug]/page.tsx` → `FloorTab` → `floor-board.tsx`; `dashboard/[slug]/kitchen/page.tsx` → `KitchenTab` → `kitchen-board.tsx`. Both start from `useStartBoard` and share `useBoardWork` (`live-board.tsx`). `LANES` in `kitchen-board.tsx` maps each stage to its lane, button and next stage.
+- The header (`shell-board.tsx`) reads the newest board via `onBoard` / `lastBoard`, never suspends, and owns the sound (`useAlerts`) and the title count. Keep exactly one `SoundToggle` mounted.
 - Every write that affects the board must call `announce(restaurantId, change)` after it commits, or `announceReload` when the change is hard to describe. Never before the commit.
 - Never read the live board from the database in a page: use `liveSnapshot` / `visitSnapshot`.
 - **Giving a tab a live copy** (done for every tab): add a reader to `server/live/sections.ts`, pass its first copy in `staff-shell.tsx`, call `sectionChanged(name, restaurantId)` after **every** commit that touches the data, read it with `useSection(name)` in a client component, and keep the page free of data. A forgotten `sectionChanged` leaves old data on screens.
